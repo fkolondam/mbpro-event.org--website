@@ -8,7 +8,7 @@ Read README, docs/ARCHITECTURE.md, docs/ROADMAP.md, docs/TEST_REPORT.md, docs/fe
 
 - Creative: `design/fespang-2026/`, `public/assets/fespang-2026/`, design guides and asset manifest. Keep approved originals immutable; new candidates use separate names and review status. No opaque replacement of brand marks.
 - Content: `src/features/fespang-2026/content.ts`, `event.ts`, editorial page content and `src/content/events/fespang-2026.md`; coordinate shared data. Never invent verified record/target or operational rules.
-- Public frontend: FestivalLayout, festival.css, public Astro components/routes only. Keep MB Production BaseLayout and corporate CSS isolated. Do not change the 2025 archive without separate authorization.
+- Public frontend: FestivalLayout, festival.css, public Astro components/routes only. Keep MB Production BaseLayout and corporate CSS isolated. Do not restore the obsolete 2025 event plan.
 - Registration/ticketing: portal route shells and future backend interfaces; authentication, email and ownership contracts first.
 - Operations: staff route shells, future scan/entitlement services, DB constraints and audit evidence; coordinate with registration on ticket/domain contracts.
 - Infrastructure/QA: package versions, CI, deployment docs, test scripts, environment config and approved migrations; never commit production secrets, tokens, real participant data or deploy without gate.
