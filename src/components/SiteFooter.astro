@@ -1,0 +1,14 @@
+---
+import { Image } from 'astro:assets';
+import logo from '../assets/mb-production-logo.png';
+const year = new Date().getFullYear();
+---
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-main">
+      <div class="footer-brand"><a href="/" aria-label="MB Production - beranda"><Image class="logo" src={logo} alt="MB Production" /></a><p>Creative minds. Precise production. Extraordinary moments.</p></div>
+      <div class="footer-links"><div><b>Explore</b><a href="/#about">Tentang kami</a><a href="/#services">Layanan</a><a href="/#works">Karya</a></div><div><b>Events</b><a href="/events/">Semua events</a><a href="/events/#events">Highlighted events</a><a href="/#contact">Kontak</a></div></div>
+    </div>
+    <div class="footer-bottom"><span>&copy; {year} PT Metro Berlian Production. All rights reserved.</span><span>Built for the moment. Remembered long after.</span></div>
+  </div>
+</footer>

@@ -1,0 +1,40 @@
+---
+import './festival.css';
+import { festival, asset } from './event';
+interface Props { title: string; description: string; robots?: string; canonical?: string; structuredData?: Record<string, unknown>; }
+const { title, description, robots = 'index, follow', canonical = Astro.url.pathname, structuredData } = Astro.props;
+const canonicalUrl = new URL(canonical, Astro.site);
+const image = new URL(asset('event-poster.webp'), Astro.site);
+const jsonLd = structuredData ? JSON.stringify(structuredData).replace(/</g, '\\u003c') : undefined;
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#103e2b" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content={robots} />
+    <link rel="canonical" href={canonicalUrl.href} />
+    <link rel="icon" href="/assets/favicon.png" type="image/png" />
+    <meta property="og:site_name" content="MB Production" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl.href} />
+    <meta property="og:image" content={image.href} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image.href} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;600;700&display=swap" rel="stylesheet" />
+    {jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
+  </head>
+  <body class="fespang-page">
+    <a class="skip-link" href="#main-content">Lewati ke konten</a>
+    <slot />
+  </body>
+</html>

@@ -1,0 +1,1 @@
+FESPANG UI Panels: 13 standalone blank SVG shapes and PNG previews with transparent exterior. Ivory panels have opaque fill intentionally. Preview labels are illustrative, not included in assets. Use existing separate icons and typography. All gradients and geometry editable.

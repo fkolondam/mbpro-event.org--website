@@ -1,0 +1,3 @@
+# Astro emits directory index.html files; Cloudflare Pages normalizes directory URLs.
+# Keep routes here only for intentional legacy redirects.
+/events/fespang-2026/registrasi.html /events/fespang-2026/registrasi/ 301

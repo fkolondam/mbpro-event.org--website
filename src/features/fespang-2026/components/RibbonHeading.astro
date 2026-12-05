@@ -1,0 +1,6 @@
+---
+interface Props { text: string; small?: boolean; }
+const { text, small = false } = Astro.props;
+const chars = Array.from(text);
+---
+<h2 class:list={['ribbon', { small }]}><span class="initial">{chars[0]}</span>{chars.slice(1, -1).join('')}<span class="terminal">{chars.at(-1)}</span></h2>

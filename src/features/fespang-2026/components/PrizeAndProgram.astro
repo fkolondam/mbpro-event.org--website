@@ -1,0 +1,23 @@
+---
+import RibbonHeading from './RibbonHeading.astro';
+import { asset, url } from '../event';
+import { prizes, programHighlights } from '../content';
+---
+<div class="poster-pair">
+  <section class="panel prizes">
+    <RibbonHeading text="Hadiah Utama" />
+    <div class="umroh">
+      <img src={asset('kaaba_and_pilgrims_at_masjid_al_haram.webp')} alt="Ilustrasi Ka’bah dan jamaah" loading="lazy" decoding="async" />
+      <strong>Umroh</strong>
+    </div>
+    <RibbonHeading text="Hadiah & Doorprize" />
+    <div class="prize-grid">
+      {prizes.map(prize => <figure><img src={asset(prize.image)} alt="" loading="lazy" decoding="async" /><figcaption>{prize.label}</figcaption></figure>)}
+    </div>
+  </section>
+  <section class="panel programs">
+    <RibbonHeading text="Rangkaian Acara" />
+    {programHighlights.map(program => <div class="event-row"><img src={asset(program.icon)} alt="" loading="lazy" decoding="async" /><span>{program.title}{program.subtitle && <small>{program.subtitle}</small>}</span></div>)}
+    <a href={url('rangkaian-acara')} class="more">Lihat perjalanan festival ↓</a>
+  </section>
+</div>

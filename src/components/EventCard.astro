@@ -1,0 +1,22 @@
+---
+import { Picture } from 'astro:assets';
+import type { CollectionEntry } from 'astro:content';
+interface Props { event: CollectionEntry<'events'>; featured?: boolean; }
+const { event, featured = false } = Astro.props;
+const href = `/events/${event.id}/`;
+const date = event.data.startDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+---
+<a class:list={['event-card', { 'event-card-featured': featured }]} data-status={event.data.status} href={href}>
+  <div class="event-card-media">
+    {featured && <span class="highlight-label">Highlighted event</span>}
+    <Picture src={event.data.cover} alt={event.data.coverAlt} widths={[480, 800, 1200]} sizes="(max-width: 800px) 100vw, 60vw" formats={['avif', 'webp']} loading={featured ? 'eager' : 'lazy'} />
+  </div>
+  <div class="event-card-copy">
+    <span class:list={['event-status', `event-status-${event.data.status}`]}>{event.data.status === 'ongoing' ? 'Ongoing event' : 'Finished event'}</span>
+    <span class="event-category">{event.data.category} / {event.data.city}</span>
+    <h3>{event.data.title}</h3>
+    <p>{event.data.summary}</p>
+    <div class="event-card-meta"><span>{date}</span><span>{event.data.venue}, {event.data.city}</span></div>
+    <span class="event-card-link">{event.data.status === 'finished' ? 'Buka arsip event' : 'Jelajahi microsite'} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></span>
+  </div>
+</a>

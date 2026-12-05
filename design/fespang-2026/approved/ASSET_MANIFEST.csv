@@ -1,0 +1,186 @@
+path,format,bytes,width_px,height_px,alpha_range
+00_Guidelines/DESIGN_GUIDE.md,md,1617,,,
+00_Guidelines/color_palette.svg,svg,2092,,,
+00_Guidelines/colors.css,css,312,,,
+00_Guidelines/colors.json,json,328,,,
+01_Background/giant_dodol_festival_by_the_stadium.png,png,2426848,1024,1536,opaque
+02_Logos/03_logo_peringatan_hari_ibu.png,png,258962,1200,545,"(0, 255)"
+02_Logos/03_logo_peringatan_hari_ibu.svg,svg,54568,,,
+02_Logos/04_logo_espang.png,png,406604,1200,377,"(0, 254)"
+02_Logos/04_logo_espang.svg,svg,37537,,,
+02_Logos/05_pemecahan_rekor_muri_medali.png,png,226402,1200,500,"(0, 255)"
+02_Logos/05_pemecahan_rekor_muri_medali.svg,svg,47743,,,
+02_Logos/27_sponsor_gadjah.png,png,223519,1200,833,"(0, 255)"
+02_Logos/27_sponsor_gadjah.svg,svg,66424,,,
+02_Logos/28_sponsor_caffino.png,png,65723,1200,711,"(0, 255)"
+02_Logos/28_sponsor_caffino.svg,svg,86722,,,
+02_Logos/29_sponsor_deli.png,png,710958,1200,810,"(0, 254)"
+02_Logos/29_sponsor_deli.svg,svg,19275,,,
+02_Logos/30_sponsor_andalan_mitra_wisata.png,png,357886,1200,1105,"(0, 255)"
+02_Logos/30_sponsor_andalan_mitra_wisata.svg,svg,97294,,,
+02_Logos/31_sponsor_mybca.png,png,138964,1200,387,"(0, 254)"
+02_Logos/31_sponsor_mybca.svg,svg,11588,,,
+02_Logos/33_logo_pemkab_kabupaten_bogor.png,png,284511,1200,479,"(0, 255)"
+02_Logos/33_logo_pemkab_kabupaten_bogor.svg,svg,52569,,,
+02_Logos/34_logo_umkm_se_kabupaten_bogor.png,png,67264,1200,573,"(0, 255)"
+02_Logos/34_logo_umkm_se_kabupaten_bogor.svg,svg,33758,,,
+02_Logos/35_logo_gow_kabupaten_bogor.png,png,205355,1200,483,"(0, 255)"
+02_Logos/35_logo_gow_kabupaten_bogor.svg,svg,45248,,,
+02_Logos/36_logo_pkk_kabupaten_bogor.png,png,287914,1200,467,"(0, 255)"
+02_Logos/36_logo_pkk_kabupaten_bogor.svg,svg,51661,,,
+02_Logos/37_logo_kab_bogor_id.png,png,78945,1200,340,"(0, 255)"
+02_Logos/37_logo_kab_bogor_id.svg,svg,34255,,,
+02_Logos/38_logo_media_center_umkm.png,png,127300,1200,501,"(0, 255)"
+02_Logos/38_logo_media_center_umkm.svg,svg,41251,,,
+02_Logos/39_logo_mb_production.png,png,485564,1200,659,"(0, 254)"
+02_Logos/39_logo_mb_production.svg,svg,42126,,,
+02_Logos/40_logo_mp_kucing_oranye.png,png,204843,1200,835,"(0, 254)"
+02_Logos/40_logo_mp_kucing_oranye.svg,svg,19126,,,
+03_Title_Artwork/01_judul_dodol_tenjo_terpanjang.png,png,211525,1200,482,"(0, 255)"
+03_Title_Artwork/01_judul_dodol_tenjo_terpanjang.svg,svg,283278,,,
+03_Title_Artwork/02_festival_pangan_2026.png,png,52285,1200,327,"(0, 255)"
+03_Title_Artwork/02_festival_pangan_2026.svg,svg,32020,,,
+03_Title_Artwork/08_tagline_pangan_lokal_kebanggaan_bersama.png,png,154470,1200,892,"(0, 255)"
+03_Title_Artwork/08_tagline_pangan_lokal_kebanggaan_bersama.svg,svg,44609,,,
+04_Prizes/01_motor_yamaha_fino.png,png,442503,813,545,"(0, 255)"
+04_Prizes/02_sepeda_matik.png,png,388063,854,505,"(0, 255)"
+04_Prizes/03_hp.png,png,83914,222,306,"(0, 255)"
+04_Prizes/04_tv_32_inci.png,png,169677,396,285,"(0, 255)"
+04_Prizes/05_tablet.png,png,59493,181,278,"(0, 255)"
+04_Prizes/06_payung_bca.png,png,91943,429,299,"(0, 255)"
+04_Prizes/07_kaos_bca.png,png,88242,275,321,"(0, 255)"
+04_Prizes/08_kipas_angin.png,png,138471,226,405,"(0, 255)"
+05_Ornaments/card.png,png,22307,1200,840,"(0, 255)"
+05_Ornaments/card.svg,svg,857,,,
+05_Ornaments/elegant_green_and_gold_corner_flourish.png,png,368618,1214,1217,"(0, 255)"
+05_Ornaments/elegant_green_and_gold_leaf_corner_flourish.png,png,471926,1210,1207,"(0, 255)"
+05_Ornaments/elegant_green_and_gold_leaf_divider.png,png,237101,2125,679,"(0, 255)"
+05_Ornaments/emerald_and_gold_tropical_wave_banner.png,png,748012,2171,724,"(0, 255)"
+05_Ornaments/gilded_botanical_green_wave_ornament.png,png,1159977,2158,675,"(0, 255)"
+05_Ornaments/leaves.png,png,212383,1200,630,"(0, 255)"
+05_Ornaments/leaves.svg,svg,1720,,,
+05_Ornaments/ornament-corner-01.png,png,96710,1200,1200,"(0, 255)"
+05_Ornaments/ornament-corner-01.svg,svg,766,,,
+05_Ornaments/ornament-corner-02.png,png,99138,1200,1200,"(0, 255)"
+05_Ornaments/ornament-corner-02.svg,svg,856,,,
+05_Ornaments/ornament-corner-03.png,png,85560,1200,1200,"(0, 255)"
+05_Ornaments/ornament-corner-03.svg,svg,765,,,
+05_Ornaments/ornament-corner-minimal.png,png,60620,1200,1200,"(0, 255)"
+05_Ornaments/ornament-corner-minimal.svg,svg,524,,,
+05_Ornaments/ornament-divider-01.png,png,16114,1200,180,"(0, 255)"
+05_Ornaments/ornament-divider-01.svg,svg,603,,,
+05_Ornaments/ornament-divider-02.png,png,27943,1200,210,"(0, 255)"
+05_Ornaments/ornament-divider-02.svg,svg,774,,,
+05_Ornaments/ribbon.png,png,42578,1200,360,"(0, 255)"
+05_Ornaments/ribbon.svg,svg,959,,,
+06_Icons/cutlery.png,png,26342,600,600,"(0, 255)"
+06_Icons/cutlery.svg,svg,417,,,
+06_Icons/medal.png,png,21552,600,600,"(0, 255)"
+06_Icons/medal.svg,svg,351,,,
+06_Icons/music.png,png,14098,600,600,"(0, 255)"
+06_Icons/music.svg,svg,301,,,
+06_Icons/walking.png,png,20689,600,600,"(0, 255)"
+06_Icons/walking.svg,svg,506,,,
+07_Photography/gor_pakansari_stadium_exterior.png,png,1358071,1448,1086,"(0, 255)"
+07_Photography/kaaba_and_pilgrims_at_masjid_al_haram.png,png,2073618,1448,1086,"(0, 255)"
+08_UI_Panels/README.txt,txt,277,,,
+08_UI_Panels/frame_doorprize.png,png,19380,1600,765,"(0, 255)"
+08_UI_Panels/frame_doorprize.svg,svg,981,,,
+08_UI_Panels/frame_hadiah_utama.png,png,15517,1600,470,"(0, 255)"
+08_UI_Panels/frame_hadiah_utama.svg,svg,981,,,
+08_UI_Panels/frame_rangkaian_acara.png,png,25964,1600,1137,"(0, 255)"
+08_UI_Panels/frame_rangkaian_acara.svg,svg,981,,,
+08_UI_Panels/header_hadiah_doorprize.png,png,8283,1600,151,"(0, 255)"
+08_UI_Panels/header_hadiah_doorprize.svg,svg,1004,,,
+08_UI_Panels/header_hadiah_utama.png,png,10616,1600,196,"(0, 255)"
+08_UI_Panels/header_hadiah_utama.svg,svg,1004,,,
+08_UI_Panels/header_media_partner.png,png,11605,1600,215,"(0, 255)"
+08_UI_Panels/header_media_partner.svg,svg,1004,,,
+08_UI_Panels/header_pemerintah_pendukung.png,png,6866,1600,124,"(0, 255)"
+08_UI_Panels/header_pemerintah_pendukung.svg,svg,1004,,,
+08_UI_Panels/header_rangkaian_acara.png,png,8593,1600,156,"(0, 255)"
+08_UI_Panels/header_rangkaian_acara.svg,svg,1004,,,
+08_UI_Panels/header_sponsor.png,png,12612,1600,233,"(0, 255)"
+08_UI_Panels/header_sponsor.svg,svg,1004,,,
+08_UI_Panels/kartu_acara.png,png,12898,1600,267,"(0, 255)"
+08_UI_Panels/kartu_acara.svg,svg,995,,,
+08_UI_Panels/panel_pendukung_media.png,png,8556,1600,200,"(0, 255)"
+08_UI_Panels/panel_pendukung_media.svg,svg,985,,,
+08_UI_Panels/panel_sponsor.png,png,8147,1600,177,"(0, 255)"
+08_UI_Panels/panel_sponsor.svg,svg,985,,,
+08_UI_Panels/panel_umroh.png,png,22988,1600,402,"(0, 255)"
+08_UI_Panels/panel_umroh.svg,svg,997,,,
+09_Typography/README.txt,txt,234,,,
+09_Typography/editable_svg/events/hiburan_rakyat.svg,svg,729,,,
+09_Typography/editable_svg/events/jalan_sehat.svg,svg,630,,,
+09_Typography/editable_svg/events/lomba_makan.svg,svg,1106,,,
+09_Typography/editable_svg/events/rekor_muri.svg,svg,1106,,,
+09_Typography/editable_svg/events/rekor_subtitle.svg,svg,1007,,,
+09_Typography/editable_svg/footer/kontak.svg,svg,1691,,,
+09_Typography/editable_svg/footer/lokasi.svg,svg,1366,,,
+09_Typography/editable_svg/footer/tagline_bogor.svg,svg,1846,,,
+09_Typography/editable_svg/footer/tanggal.svg,svg,1201,,,
+09_Typography/editable_svg/headers/header_hadiah_doorprize.svg,svg,865,,,
+09_Typography/editable_svg/headers/header_hadiah_utama.svg,svg,663,,,
+09_Typography/editable_svg/headers/header_media_partner.svg,svg,696,,,
+09_Typography/editable_svg/headers/header_pemerintah_pendukung.svg,svg,997,,,
+09_Typography/editable_svg/headers/header_rangkaian_acara.svg,svg,762,,,
+09_Typography/editable_svg/headers/header_sponsor.svg,svg,498,,,
+09_Typography/editable_svg/headers/umroh.svg,svg,454,,,
+09_Typography/editable_svg/prizes/label_hp.svg,svg,356,,,
+09_Typography/editable_svg/prizes/label_kaos.svg,svg,723,,,
+09_Typography/editable_svg/prizes/label_kipas.svg,svg,822,,,
+09_Typography/editable_svg/prizes/label_motor.svg,svg,1022,,,
+09_Typography/editable_svg/prizes/label_payung.svg,svg,789,,,
+09_Typography/editable_svg/prizes/label_sepeda.svg,svg,825,,,
+09_Typography/editable_svg/prizes/label_tablet.svg,svg,488,,,
+09_Typography/editable_svg/prizes/label_tv.svg,svg,789,,,
+09_Typography/outlined_svg/events/hiburan_rakyat.svg,svg,15278,,,
+09_Typography/outlined_svg/events/jalan_sehat.svg,svg,9818,,,
+09_Typography/outlined_svg/events/lomba_makan.svg,svg,21885,,,
+09_Typography/outlined_svg/events/rekor_muri.svg,svg,21191,,,
+09_Typography/outlined_svg/events/rekor_subtitle.svg,svg,18154,,,
+09_Typography/outlined_svg/footer/kontak.svg,svg,33325,,,
+09_Typography/outlined_svg/footer/lokasi.svg,svg,23745,,,
+09_Typography/outlined_svg/footer/tagline_bogor.svg,svg,30070,,,
+09_Typography/outlined_svg/footer/tanggal.svg,svg,18587,,,
+09_Typography/outlined_svg/headers/header_hadiah_doorprize.svg,svg,22628,,,
+09_Typography/outlined_svg/headers/header_hadiah_utama.svg,svg,18022,,,
+09_Typography/outlined_svg/headers/header_media_partner.svg,svg,18750,,,
+09_Typography/outlined_svg/headers/header_pemerintah_pendukung.svg,svg,30004,,,
+09_Typography/outlined_svg/headers/header_rangkaian_acara.svg,svg,21461,,,
+09_Typography/outlined_svg/headers/header_sponsor.svg,svg,7690,,,
+09_Typography/outlined_svg/headers/umroh.svg,svg,6138,,,
+09_Typography/outlined_svg/prizes/label_hp.svg,svg,4643,,,
+09_Typography/outlined_svg/prizes/label_kaos.svg,svg,10278,,,
+09_Typography/outlined_svg/prizes/label_kipas.svg,svg,13726,,,
+09_Typography/outlined_svg/prizes/label_motor.svg,svg,17110,,,
+09_Typography/outlined_svg/prizes/label_payung.svg,svg,12016,,,
+09_Typography/outlined_svg/prizes/label_sepeda.svg,svg,12539,,,
+09_Typography/outlined_svg/prizes/label_tablet.svg,svg,5900,,,
+09_Typography/outlined_svg/prizes/label_tv.svg,svg,9693,,,
+09_Typography/png/events/hiburan_rakyat.png,png,34288,1374,288,"(0, 255)"
+09_Typography/png/events/jalan_sehat.png,png,24378,957,288,"(0, 255)"
+09_Typography/png/events/lomba_makan.png,png,55416,1278,528,"(0, 255)"
+09_Typography/png/events/rekor_muri.png,png,52862,1155,528,"(0, 255)"
+09_Typography/png/events/rekor_subtitle.png,png,37887,1470,207,"(0, 255)"
+09_Typography/png/footer/kontak.png,png,72331,2547,216,"(0, 255)"
+09_Typography/png/footer/lokasi.png,png,50539,1401,495,"(0, 255)"
+09_Typography/png/footer/tagline_bogor.png,png,104141,1797,900,"(0, 255)"
+09_Typography/png/footer/tanggal.png,png,44199,1407,495,"(0, 255)"
+09_Typography/png/headers/header_hadiah_doorprize.png,png,49012,2196,288,"(0, 255)"
+09_Typography/png/headers/header_hadiah_utama.png,png,33781,1647,288,"(0, 255)"
+09_Typography/png/headers/header_media_partner.png,png,36992,1668,288,"(0, 255)"
+09_Typography/png/headers/header_pemerintah_pendukung.png,png,61272,2802,288,"(0, 255)"
+09_Typography/png/headers/header_rangkaian_acara.png,png,47132,1950,288,"(0, 255)"
+09_Typography/png/headers/header_sponsor.png,png,24887,993,288,"(0, 255)"
+09_Typography/png/headers/umroh.png,png,27895,1230,504,"(0, 255)"
+09_Typography/png/prizes/label_hp.png,png,5498,333,234,"(0, 255)"
+09_Typography/png/prizes/label_kaos.png,png,21466,435,429,"(0, 255)"
+09_Typography/png/prizes/label_kipas.png,png,26258,501,429,"(0, 255)"
+09_Typography/png/prizes/label_motor.png,png,37182,948,429,"(0, 255)"
+09_Typography/png/prizes/label_payung.png,png,27056,576,429,"(0, 255)"
+09_Typography/png/prizes/label_sepeda.png,png,66593,1200,938,"(0, 255)"
+09_Typography/png/prizes/label_tablet.png,png,10652,525,234,"(0, 255)"
+09_Typography/png/prizes/label_tv.png,png,17739,492,429,"(0, 255)"
+README.md,md,1516,,,

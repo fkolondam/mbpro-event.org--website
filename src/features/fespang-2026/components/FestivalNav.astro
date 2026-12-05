@@ -1,0 +1,7 @@
+---
+import { navigation } from '../event';
+---
+<nav aria-label="Navigasi festival">
+  {navigation.map(item => <a href={item.href} aria-current={Astro.url.pathname === item.href ? 'page' : undefined}>{item.label}</a>)}
+  <a href="/events/">MB Production</a>
+</nav>

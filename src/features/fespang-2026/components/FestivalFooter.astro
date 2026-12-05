@@ -1,0 +1,13 @@
+---
+import { asset, festival } from '../event';
+---
+<footer class="festival-footer">
+  <div class="organizers"><img src={asset('39_logo_mb_production.webp')} alt="MB Production" loading="lazy" /><img src={asset('40_logo_mp_kucing_oranye.webp')} alt="MP Event Management" loading="lazy" /></div>
+  <div>
+    <strong>{festival.dateLabel}</strong><br />
+    {festival.venue}, {festival.city}<br />
+    <small>Kontak penyelenggara: 08111151984 (Oktav)</small><br />
+    <a href="/events/">Kembali ke MB Production</a>
+  </div>
+  <img class="stadium" src={asset('gor_pakansari_stadium_exterior.webp')} alt="Ilustrasi GOR Pakansari" loading="lazy" decoding="async" />
+</footer>

@@ -1,0 +1,10 @@
+---
+import RibbonHeading from './RibbonHeading.astro';
+import JourneyCard from './JourneyCard.astro';
+import { journey } from '../content';
+---
+<section id="acara" class="journey">
+  <RibbonHeading text="Perjalanan Festival" />
+  <div class="journey-grid">{journey.map((item, index) => <JourneyCard number={index + 1} {...item} />)}</div>
+  <p class="note">Urutan berdasarkan proposal; jam kegiatan belum dikonfirmasi. Visual merupakan ilustrasi, bukan dokumentasi acara.</p>
+</section>

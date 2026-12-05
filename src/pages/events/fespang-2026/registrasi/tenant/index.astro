@@ -1,0 +1,8 @@
+---
+import Subpage from "../../../../../features/fespang-2026/components/Subpage.astro";
+import { asset, url } from "../../../../../features/fespang-2026/event";
+
+---
+<Subpage title="Registrasi Tenant" description="Pratinjau registrasi; layanan belum dibuka." privatePage>
+<div class="status-notice"><strong>Belum aktif.</strong> Formulir pratinjau; tidak ada data yang dikirim atau disimpan. Jangan masukkan data pribadi.</div><div class="panel reg-form"><fieldset disabled aria-label="Pratinjau formulir"><label>Nama usaha<input type="text" disabled /></label><label>Nama penanggung jawab<input type="text" disabled /></label><label>Email penanggung jawab<input type="email" disabled /></label><label>Kategori produk<input type="text" disabled /></label><label>Kebutuhan booth<input type="text" disabled /></label><button type="button" disabled>Registrasi belum dibuka</button></fieldset></div><p><a href={url('registrasi')}>Kembali ke pilihan registrasi</a></p>
+</Subpage>

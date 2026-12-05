@@ -1,0 +1,38 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import EventCard from '../../components/EventCard.astro';
+const allEvents = await getCollection('events');
+const events = allEvents.sort((a, b) => b.data.startDate.valueOf() - a.data.startDate.valueOf());
+const highlighted = events.find((event) => event.data.highlighted) ?? events[0];
+const otherEvents = events.filter((event) => event.id !== highlighted?.id);
+const schema = {
+  '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Events - MB Production',
+  description: 'Daftar event pilihan dan arsip event MB Production.', url: new URL('/events/', Astro.site).href,
+};
+---
+<BaseLayout title="Events | MB Production" description="Jelajahi event pilihan, ongoing events, dan cerita dari event yang telah diselesaikan bersama MB Production." canonical="/events/" ogImage={highlighted?.data.cover.src} structuredData={schema} bodyClass="events-page">
+  <SiteHeader activePage="events" />
+  <main>
+    <section class="events-hero"><div class="wrap events-hero-layout"><div><div class="eyebrow">MB Production / Events</div><h1>Moments<br />in <em>motion.</em></h1><p>Jelajahi event yang sedang berjalan, sorotan pilihan, dan momen yang telah kami rayakan. Setiap cerita memiliki halaman khusus.</p><a class="btn btn-gold" href="#events">Jelajahi events <span class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14m-7-7 7 7 7-7" /></svg></span></a></div><div class="events-hero-art"><span>Public festivals</span><b>Ideas<br />into<br /><i>impact.</i></b><span>Experience / Production / Community</span></div></div></section>
+    <section class="section events-catalog" id="events"><div class="wrap"><div class="section-head"><div><div class="eyebrow">Selected events</div><h2>Find your<br />next story.</h2></div><p>Pilih event untuk membuka landing page khusus berisi cerita, program, skala, dan materi visualnya.</p></div>
+      <div class="filter-row" aria-label="Filter event"><button class="filter-btn active" data-filter="all" aria-pressed="true">Semua</button><button class="filter-btn" data-filter="ongoing" aria-pressed="false">Ongoing</button><button class="filter-btn" data-filter="finished" aria-pressed="false">Finished</button></div>
+      <div class="event-grid">
+        {highlighted && <EventCard event={highlighted} featured />}
+        {otherEvents.map((event) => <EventCard event={event} />)}
+      </div>
+    </div></section>
+  </main>
+  <SiteFooter />
+  <script>
+    const buttons = [...document.querySelectorAll('[data-filter]')];
+    const cards = [...document.querySelectorAll('.event-card')];
+    buttons.forEach((button) => button.addEventListener('click', () => {
+      const filter = button.dataset.filter;
+      buttons.forEach((item) => { const active = item === button; item.classList.toggle('active', active); item.setAttribute('aria-pressed', String(active)); });
+      cards.forEach((card) => { card.hidden = filter !== 'all' && card.dataset.status !== filter; });
+    }));
+  </script>
+</BaseLayout>

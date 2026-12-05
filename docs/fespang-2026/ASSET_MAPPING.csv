@@ -1,0 +1,12 @@
+id,family,source,method,status
+C01,narrative,proposal p3,HTML CSS composite,prototype
+C02,stakeholder benefit,proposal p4,HTML CSS variant,planned
+C03,numbered journey,proposal p8,HTML CSS composite,prototype
+C04,participation,proposal p7,HTML CSS composite,prototype
+C05,circular badges,proposal screenshots,SVG icons CSS badges,prototype
+C06,number badge,proposal p8,CSS badge,prototype
+P01,dodol photo,proposal p3,recreate or source,temporary crop
+P02,UMKM photo,proposal p3,recreate or source,temporary crop
+P03,GOW photo,proposal p7,recreate or source,temporary crop
+P04-P11,event scenes,proposal p8,recreate or source,temporary crops
+C07-C18,remaining composites,approved proposal,component design,planned

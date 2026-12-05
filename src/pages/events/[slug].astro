@@ -1,0 +1,51 @@
+---
+import { getCollection, render } from 'astro:content';
+import { Picture, Image } from 'astro:assets';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+
+export async function getStaticPaths() {
+  const events = await getCollection('events');
+  return events.filter((event) => event.id !== 'fespang-2026').map((event) => ({ params: { slug: event.id }, props: { event } }));
+}
+const { event } = Astro.props;
+const { Content } = await render(event);
+const data = event.data;
+const date = data.startDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+const canonical = `/events/${event.id}/`;
+const structuredData = data.structuredData === 'Event'
+  ? {
+      '@context': 'https://schema.org', '@type': 'Event', name: data.title, description: data.description,
+      startDate: data.startDate.toISOString().slice(0, 10), ...(data.endDate ? { endDate: data.endDate.toISOString().slice(0, 10) } : {}),
+      eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+      location: { '@type': 'Place', name: data.venue, address: { '@type': 'PostalAddress', addressLocality: data.city, addressRegion: data.region, addressCountry: data.country } },
+      image: [new URL(data.cover.src, Astro.site).href], url: new URL(canonical, Astro.site).href,
+      organizer: { '@type': 'Organization', name: 'PT Metro Berlian Production', url: Astro.site?.href },
+    }
+  : {
+      '@context': 'https://schema.org', '@type': 'Article', headline: data.seoTitle, description: data.seoDescription,
+      image: [new URL(data.cover.src, Astro.site).href], mainEntityOfPage: new URL(canonical, Astro.site).href,
+      publisher: { '@type': 'Organization', name: 'PT Metro Berlian Production', url: Astro.site?.href },
+      ...(data.publishedAt ? { datePublished: data.publishedAt.toISOString() } : {}),
+      ...(data.updatedAt ? { dateModified: data.updatedAt.toISOString() } : {}),
+    };
+const breadcrumb = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+  { '@type': 'ListItem', position: 1, name: 'Home', item: Astro.site?.href },
+  { '@type': 'ListItem', position: 2, name: 'Events', item: new URL('/events/', Astro.site).href },
+  { '@type': 'ListItem', position: 3, name: data.title, item: new URL(canonical, Astro.site).href },
+] };
+---
+<BaseLayout title={data.seoTitle} description={data.seoDescription} canonical={canonical} ogType="article" ogImage={data.cover.src} structuredData={[structuredData, breadcrumb]} bodyClass="event-detail-page">
+  <SiteHeader activePage="events" variant="microsite" />
+  <main>
+    <section class="event-detail-hero" id="event"><div class="wrap event-detail-grid"><div class="event-detail-copy"><span class:list={['event-status', `event-status-${data.status}`]}>{data.status === 'ongoing' ? 'Ongoing event' : 'Finished event'}</span><div class="eyebrow">{data.category} / {data.city}</div><h1>{data.title}</h1><p class="lead">{data.description}</p><div class="event-details"><div><b>Tanggal</b><span>{date}</span></div><div><b>Lokasi</b><span>{data.venue}, {data.city}</span></div></div><div class="actions"><a class="btn btn-gold" href="#impact">Lihat detail event <span class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14m-7-7 7 7 7-7" /></svg></span></a><a class="text-link" href="/events/">Kembali ke semua events</a></div></div><div class="event-detail-art">
+      {data.brandLogo && <Image class="event-brand-logo" src={data.brandLogo} alt={`${data.title} logo`} />}
+      <Picture src={data.cover} alt={data.coverAlt} widths={[480, 800, 1200]} sizes="(max-width: 800px) 100vw, 50vw" formats={['avif', 'webp']} loading="eager" />
+    </div></div></section>
+    {data.focusTitle && <section class="event-focus" id="impact"><div class="wrap focus-grid"><div><div class="eyebrow">Program highlight</div><h2>{data.focusTitle}</h2><p>{data.focusDescription}</p></div><div class="focus-number">{data.focusValue}<small>{data.focusUnit}</small></div></div></section>}
+    {data.metrics.length > 0 && <section class="section event-impact" id="impact"><div class="wrap"><div class="section-head"><div><div class="eyebrow">Event at a glance</div><h2>Scale &amp; impact.</h2></div><p>Target yang dicantumkan pada materi event.</p></div><div class="event-metrics">{data.metrics.map((metric) => <div class="event-metric"><b>{metric.value}</b><span>{metric.label}</span></div>)}</div></div></section>}
+    <section class="section event-story" id="program"><div class="wrap"><div class="section-head"><div><div class="eyebrow">Event story</div><h2>From concept<br />to experience.</h2></div><p>Detail program dan konteks event ditulis dalam Markdown agar mudah diperbarui lewat repository.</p></div><article class="markdown-content"><Content /></article></div></section>
+  </main>
+  <SiteFooter />
+</BaseLayout>

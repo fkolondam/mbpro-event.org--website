@@ -1,0 +1,39 @@
+---
+import FestivalLayout from '../../../features/fespang-2026/FestivalLayout.astro';
+import HeroArtwork from '../../../features/fespang-2026/components/HeroArtwork.astro';
+import PrizeAndProgram from '../../../features/fespang-2026/components/PrizeAndProgram.astro';
+import NarrativeHighlights from '../../../features/fespang-2026/components/NarrativeHighlights.astro';
+import DodolFeature from '../../../features/fespang-2026/components/DodolFeature.astro';
+import EventJourney from '../../../features/fespang-2026/components/EventJourney.astro';
+import Participation from '../../../features/fespang-2026/components/Participation.astro';
+import SponsorStrips from '../../../features/fespang-2026/components/SponsorStrips.astro';
+import FestivalFooter from '../../../features/fespang-2026/components/FestivalFooter.astro';
+import { festival, asset, url } from '../../../features/fespang-2026/event';
+const description = 'Festival Pangan Kabupaten Bogor, Minggu 20 Desember 2026 di GOR Pakansari. Dodol Tenjo Terpanjang, UMKM, dan Peringatan Hari Ibu.';
+const schema = {
+  '@context': 'https://schema.org', '@type': 'Event',
+  name: festival.title, description, startDate: festival.date,
+  eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+  location: { '@type': 'Place', name: festival.venue, address: { '@type': 'PostalAddress', addressLocality: festival.city, addressRegion: 'Jawa Barat', addressCountry: 'ID' } },
+  organizer: { '@type': 'Organization', name: 'PT Metro Berlian Production', url: Astro.site?.href },
+  image: [new URL(asset('event-poster.webp'), Astro.site).href], url: new URL(festival.path, Astro.site).href,
+};
+---
+<FestivalLayout title={festival.title} description={description} canonical={festival.path} structuredData={schema}>
+  <main class="canvas" id="main-content">
+    <HeroArtwork />
+    <div class="paper">
+      <PrizeAndProgram />
+      <NarrativeHighlights />
+      <DodolFeature />
+      <EventJourney />
+      <p class="illustrative-caption">Visual editorial bersifat ilustratif dari proposal acara, bukan dokumentasi pelaksanaan FESPANG 2026.</p>
+      <Participation />
+      <nav class="festival-links" aria-label="Informasi tambahan">
+        <a href={url('rekor-muri')}>Pencatatan rekor</a><a href={url('tenant')}>Panduan tenant</a><a href={url('hadiah')}>Hadiah</a><a href={url('faq')}>FAQ</a><a href={asset('event-poster.webp')} download>Unduh poster</a><a href={asset('fespang-2026.ics')} download>Simpan tanggal</a>
+      </nav>
+      <SponsorStrips />
+    </div>
+    <FestivalFooter />
+  </main>
+</FestivalLayout>

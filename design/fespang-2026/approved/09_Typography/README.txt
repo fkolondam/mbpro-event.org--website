@@ -1,0 +1,1 @@
+EB Garamond 12 Bold; huruf alfabet awal dan akhir tiap baris 116%. Editable SVG, outlined SVG, PNG. Judul utama dan tagline Pangan Lokal berada di 03_Title_Artwork. Label final Motor Yamaha Fino dan Sepeda Matik. Font tidak dibundel.

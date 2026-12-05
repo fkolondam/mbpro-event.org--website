@@ -1,0 +1,15 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//MB Production//FESPANG 2026//ID
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:fespang-2026@mbpro-event.org
+DTSTAMP:20261206T000000Z
+DTSTART;VALUE=DATE:20261220
+DTEND;VALUE=DATE:20261221
+SUMMARY:FESPANG 2026 - Dodol Tenjo Terpanjang
+LOCATION:GOR Pakansari\, Kabupaten Bogor
+URL:https://mbpro-event.org/events/fespang-2026/
+DESCRIPTION:Jam kegiatan menunggu konfirmasi panitia.
+END:VEVENT
+END:VCALENDAR

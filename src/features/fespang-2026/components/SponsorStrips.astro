@@ -1,0 +1,8 @@
+---
+import RibbonHeading from './RibbonHeading.astro';
+import { asset } from '../event';
+import { logoGroups } from '../content';
+---
+<div class="sponsor-composition">
+  {logoGroups.map(group => <section class="logo-strip"><RibbonHeading text={group.title} small /><div class="logos">{group.logos.map(logo => <img src={asset(logo.file)} alt={logo.name} loading="lazy" decoding="async" />)}</div></section>)}
+</div>

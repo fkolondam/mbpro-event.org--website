@@ -1,0 +1,58 @@
+---
+import { Image } from 'astro:assets';
+import logo from '../assets/mb-production-logo.png';
+interface Props { activePage?: 'home' | 'events'; variant?: 'main' | 'microsite'; }
+const { activePage = 'home', variant = 'main' } = Astro.props;
+const isMicrosite = variant === 'microsite';
+---
+<header class="site-header" data-site-header>
+  <div class="wrap nav">
+    <a class="brand-lockup" href="/" aria-label="MB Production - beranda"><Image class="logo" src={logo} alt="MB Production" /></a>
+    {isMicrosite ? (
+      <nav class="nav-links" aria-label="Navigasi halaman event">
+        <a href="#event">Event</a><a href="#impact">Dampak</a><a href="#program">Program</a>
+      </nav>
+    ) : (
+      <nav class="nav-links" id="nav-links" aria-label="Navigasi utama">
+        <a href="/#about">Tentang kami</a><a href="/#services">Layanan</a><a href="/#works">Karya</a>
+        <a class:list={{ active: activePage === 'events' }} aria-current={activePage === 'events' ? 'page' : undefined} href="/events/">Events</a>
+        <a href="/#process">Cara kerja</a><a href="/#contact">Kontak</a>
+      </nav>
+    )}
+    <div class="nav-cta">
+      <a class="btn btn-gold" href="/#contact">Bicarakan eventmu <span class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9" /></svg></span></a>
+      <button class="menu-toggle" id="menu-toggle" aria-label="Buka menu" aria-expanded="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7h18M3 12h18M3 17h18" /></svg></button>
+    </div>
+  </div>
+</header>
+<script>
+  const menu = document.getElementById('menu-toggle');
+  const nav = document.getElementById('nav-links');
+  const header = document.querySelector('[data-site-header]');
+  if (menu && nav) {
+    menu.addEventListener('click', () => {
+      const open = nav.classList.toggle('open');
+      menu.setAttribute('aria-expanded', String(open));
+      menu.setAttribute('aria-label', open ? 'Tutup menu' : 'Buka menu');
+    });
+    nav.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => {
+      nav.classList.remove('open');
+      menu.setAttribute('aria-expanded', 'false');
+    }));
+    const sections = [...document.querySelectorAll('main section[id]')];
+    if (sections.length) {
+      const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        nav.querySelectorAll('a[href^="/#"]').forEach((link) => {
+          const active = link.getAttribute('href') === `/#${entry.target.id}`;
+          link.classList.toggle('active', active);
+          if (active) link.setAttribute('aria-current', 'location'); else if (link.getAttribute('aria-current') === 'location') link.removeAttribute('aria-current');
+        });
+      }), { rootMargin: '-25% 0px -60% 0px', threshold: 0 });
+      sections.forEach((section) => observer.observe(section));
+    }
+  }
+  const syncHeader = () => header?.classList.toggle('scrolled', window.scrollY > 24);
+  syncHeader();
+  window.addEventListener('scroll', syncHeader, { passive: true });
+</script>
