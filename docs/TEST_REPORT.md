@@ -18,3 +18,7 @@
 ## Reproduce locally
 
 Use Node matching `.node-version` and `package.json`. From repo root run `npm install`, `npm run validate`, `npm run preview`. Commit genuine lockfile after successful installation. If inherited package versions cannot resolve, verify actual supported versions and update dependencies in a focused infrastructure PR; do not bypass engine constraints blindly. Check both the existing corporate routes and `/events/fespang-2026/`, all public subpages, disabled portal states and 404. Review at 320/375/430/768/1024/1440 viewport widths. For every visual change capture screenshots and compare with `design/fespang-2026/recreated-poster.png`; review source crops and artwork readability. Enable production services only after separate backend acceptance.
+
+## Alpha.2 catalogue correction
+- Import event CSS, remove obsolete 2025 content and cover, and use a responsive single-event composition.
+- Source package checks: 9 passed. Remote CI and browser review required before production acceptance.

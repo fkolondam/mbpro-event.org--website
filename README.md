@@ -1,8 +1,8 @@
 # MB Production — website & FESPANG 2026
 
-**Integrated Astro source package — v1.1.0-alpha.1**
+**Integrated Astro source package — v1.1.0-alpha.2**
 
-A single Astro application for PT Metro Berlian Production's corporate site, event catalogue, historical event archive, and the FESPANG 2026 immersive microsite. This is an integration baseline for parallel GitHub development, not a claim that event-day transactional services are production-ready.
+A single Astro application for PT Metro Berlian Production's corporate site, event catalogue and the FESPANG 2026 immersive microsite. This is an integration baseline for parallel GitHub development, not a claim that event-day transactional services are production-ready.
 
 | Setting | Value |
 | --- | --- |
@@ -100,8 +100,8 @@ mbpro-event-org/
 
 ## What has been integrated
 
-- Corporate homepage, catalogue and FESPANG 2025 archive from the uploaded Astro project.
-- Updated FESPANG 2026 catalogue entry and cover: 20 December 2026, Dodol Tenjo, GOR Pakansari. Removed superseded 2026 roti-unyil claims, 18 October date and unconfirmed old target numbers. 2025 roti-unyil history stays in its own archive.
+- Corporate homepage and updated catalogue from the uploaded Astro project.
+- Updated FESPANG 2026 catalogue entry and cover: 20 December 2026, Dodol Tenjo, GOR Pakansari. Removed superseded 2026 roti-unyil claims, 18 October date and unconfirmed old target numbers. Obsolete FESPANG 2025 entry and route removed.
 - Dedicated immersive landing page built from the Sprint01 markup, reconstructed asset library, actual approved SVG title/tagline artwork and independent CSS. No flat poster is used as the page background. The flat rebuilt poster is included solely as reference and download/share image.
 - Data-driven components, original visual identity and labels (`Motor Yamaha Fino`, `Sepeda Matik`), compact layouts, decorative ribbons, masked photography, and responsive layouts. EB Garamond is requested via Google Fonts, with Georgia fallback. No font binaries are bundled.
 - Eight editorial public subpages: Tentang, Dodol Tenjo, Rekor MURI, Rangkaian Acara, Partisipasi, Tenant, Hadiah, FAQ. Eleven intentionally inactive registration, dashboard and operation pages. All inactive pages are noindex, excluded from sitemap and contain no real data, QR or submit handler.
@@ -117,7 +117,7 @@ The registration pages do **not** collect any data. There is no production datab
 
 ## Validation status
 
-`npm test` passed 8/8 source checks in the packaging environment. The source contains pinned versions, but npm registry access failed there; dependencies, Astro build, actual generated HTML, browser QA, CI, DNS and Cloudflare deployment have not been verified. The local runtime available to the packager was Node 22.16.0, below the inherited minimum. Use a compatible runtime and commit the generated lockfile before production. See `docs/TEST_REPORT.md` for reproducible checks and blockers.
+`npm test` passed 9/9 source checks in the packaging environment. The source contains pinned versions, but npm registry access failed there; dependencies, Astro build, actual generated HTML, browser QA, CI, DNS and Cloudflare deployment have not been verified. The local runtime available to the packager was Node 22.16.0, below the inherited minimum. Use a compatible runtime and commit the generated lockfile before production. See `docs/TEST_REPORT.md` for reproducible checks and blockers.
 
 ## Further reading
 

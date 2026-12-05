@@ -20,7 +20,7 @@ test('required routes and corporate routes exist',()=>{
  for (const slug of ['', 'tentang','dodol-tenjo','rekor-muri','rangkaian-acara','partisipasi','tenant','hadiah','faq','registrasi','registrasi/peserta','registrasi/tenant','check-in','peserta/dashboard','peserta/tiket','peserta/voucher','tenant/dashboard','panitia/dashboard','panitia/scanner','panitia/redemption']) {
   assert.ok(exists(path.join(pageRoot,slug,'index.astro')),slug);
  }
- for(const p of ['src/pages/index.astro','src/pages/events/index.astro','src/pages/events/[slug].astro','src/pages/404.astro','src/content/events/fespang-bogor-2025.md']) assert.ok(exists(p),p);
+ for(const p of ['src/pages/index.astro','src/pages/events/index.astro','src/pages/events/[slug].astro','src/pages/404.astro','src/content/events/fespang-2026.md']) assert.ok(exists(p),p);
 });
 test('generic route excludes custom event; dates and venue match',()=>{
  assert.match(read('src/pages/events/[slug].astro'),/event\.id !== 'fespang-2026'/);
@@ -76,4 +76,15 @@ test('approved assets outside deployed directory; correct labels',()=>{
  assert.ok(exists('design/fespang-2026/approved/ASSET_MANIFEST.csv'));
  assert.ok(!exists('public/design'));
  const content=read(`${feature}/content.ts`);assert.match(content,/Motor Yamaha Fino/);assert.match(content,/Sepeda Matik/);assert.doesNotMatch(content,/Venala|Mastik/);
+});
+
+
+test('catalogue imports its styles and supports a single event without legacy routes',()=>{
+ const page=read('src/pages/events/index.astro');
+ assert.match(page,/import ['"]\.\.\/\.\.\/styles\/events\.css['"]/);
+ assert.match(page,/event-grid-single/);assert.match(page,/events\.length > 1/);
+ assert.match(read('src/styles/events.css'),/\.events-page \.event-grid-single/);
+ assert.ok(!exists('src/content/events/fespang-bogor-2025.md'));
+ assert.ok(!exists('src/assets/events/fespang-2025-finale.jpg'));
+ assert.doesNotMatch(text,/\/events\/fespang-bogor-2025/);
 });

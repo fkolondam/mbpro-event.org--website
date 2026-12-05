@@ -2,7 +2,7 @@
 
 ## ADR-001 — one repository and one build
 
-Accepted integration baseline: `fkolondam/mbpro-event.org--website`, one Astro root. The corporate site and event landing pages share routing, build, catalogue and domain, not necessarily CSS. This is deliberately not a nested npm project, iframe, full-page raster image, duplicate `src/pages` tree or separately deployed microsite. A dedicated static route `/events/fespang-2026/` replaces the generic slug rendering for this event only; `[slug].astro` filters it out. Markdown remains the catalogue and SEO source. `event.ts` mirrors date/venue for the dedicated event; source tests enforce alignment. The old event remains accessible via `/events/fespang-bogor-2025/`.
+Accepted integration baseline: `fkolondam/mbpro-event.org--website`, one Astro root. The corporate site and event landing pages share routing, build, catalogue and domain, not necessarily CSS. This is deliberately not a nested npm project, iframe, full-page raster image, duplicate `src/pages` tree or separately deployed microsite. A dedicated static route `/events/fespang-2026/` replaces the generic slug rendering for this event only; `[slug].astro` filters it out. Markdown remains the catalogue and SEO source. `event.ts` mirrors date/venue for the dedicated event; source tests enforce alignment. The obsolete 2025 content entry is removed; its generic route is no longer generated.
 
 ## ADR-002 — visual isolation
 
