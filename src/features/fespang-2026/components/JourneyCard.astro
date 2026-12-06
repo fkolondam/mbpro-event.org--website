@@ -2,9 +2,9 @@
 import { asset } from '../event';
 interface Props { number: number; title: string; description: string; }
 const { number, title, description } = Astro.props;
+const photo = ["journey-r08-01.webp","journey-r08-02.webp","journey-r08-03.webp","journey-r08-04.webp","journey-r08-05.webp","journey-r08-06.webp","journey-r08-07.webp","journey-r08-08.webp"][number-1];
 ---
-<article class="journey-card">
-  <h3><span class="num">{String(number).padStart(2, '0')}</span>{title}</h3>
-  <img src={asset(`ref-journey-${number}.webp`)} alt="" loading="lazy" decoding="async" />
-  <p>{description}</p>
-</article>
+<li class="journey-stop">
+  <div class="journey-photo"><img src={asset(photo)} alt="" loading="lazy" decoding="async"/></div>
+  <div class="journey-story"><h3><span class="journey-index">{String(number).padStart(2,'0')}.</span> {title}</h3><p>{description}</p></div>
+</li>

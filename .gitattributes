@@ -1,2 +1,7 @@
 # Preserve exact calendar bytes (RFC 5545 CRLF) across checkouts.
 public/assets/fespang-2026/fespang-2026.ics -text
+
+
+
+# Preserve exact FESPANG asset bytes for SHA256 validation
+public/assets/fespang-2026/** -text

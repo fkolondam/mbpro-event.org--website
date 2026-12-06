@@ -1,5 +1,6 @@
 ---
 import FestivalLayout from '../FestivalLayout.astro';
+import FestivalIdentity from './FestivalIdentity.astro';
 import FestivalNav from './FestivalNav.astro';
 import FestivalFooter from './FestivalFooter.astro';
 import { asset, festival } from '../event';
@@ -9,7 +10,7 @@ const { title, description, privatePage = false } = Astro.props;
 <FestivalLayout title={`${title} | FESPANG 2026`} description={description} robots={privatePage ? 'noindex, nofollow' : 'index, follow'}>
   <main class="canvas" id="main-content">
     <header class="subpage-top">
-      <div class="identity"><img src={asset('03_logo_peringatan_hari_ibu.webp')} alt="Peringatan Hari Ibu" /><a href={festival.path} aria-label="Beranda FESPANG" style="display:block;width:29%;height:100%"><img src={asset('04_logo_espang.webp')} alt="FESPANG" style="width:100%" /></a><img src={asset('05_pemecahan_rekor_muri_medali.webp')} alt="Pencatatan Rekor MURI" /></div>
+      <FestivalIdentity />
       <FestivalNav />
       <h1>{title}</h1>
     </header>
