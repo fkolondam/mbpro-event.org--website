@@ -1,7 +1,9 @@
 ---
-import { navigation } from '../event';
+import { navigation, festival } from '../event';
+const current = Astro.url.pathname;
+const active = (href: string) => href === festival.path ? current === href : current.startsWith(href);
 ---
-<nav aria-label="Navigasi festival">
-  {navigation.map(item => <a href={item.href} aria-current={Astro.url.pathname === item.href ? 'page' : undefined}>{item.label}</a>)}
+<nav class="festival-main-nav" aria-label="Navigasi festival">
+  {navigation.map(item => <a href={item.href} aria-current={active(item.href) ? (current === item.href ? 'page' : 'location') : undefined}>{item.label}</a>)}
   <a href="/events/">MB Production</a>
 </nav>

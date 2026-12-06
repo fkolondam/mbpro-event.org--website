@@ -7,3 +7,6 @@ Restore editorial and journey photo cards as requested; existing proposal illust
 
 ## Refinement 02 — screenshot review
 Tighten vertical rhythm and align prize/program headings, improve reading sizes, restore dedicated dodol illustration (provisional proposal crop), balance sponsor strips and separate footer content from bottom artwork. Journey images remain provisional; positioning is not reconstruction. Browser QA and clean artwork replacement remain open. No changes to production or portal state.
+
+## Refinement 03 — hero/navigation
+Identity strip height reduced 25%, original title group scaled from 63% to 53% desktop and 81% to 69% mobile. Heritage italic nav without button fills, ornamental hover and route-aware aria-current including child paths. Reuse approved mirrored botanical flourish with inward transparency at date ribbon ends. No new artwork; visual QA pending.
