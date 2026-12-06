@@ -354,7 +354,7 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
 }
 .festival-footer .organizers .presenter img {
   height: clamp(68px, 7vw, 104px);
-  transform: translateY(-12px) scale(1.15);
+  transform: translate(-7px, -12px) scale(1.15);
   transform-origin: bottom center;
 }
 .footer-details > a { font-size: 0.8em; }
@@ -483,9 +483,8 @@ ol.festival-list li::marker { color: #8b201b; font-weight: 700; }
   justify-items: center;
 }
 .festival-footer .organizers span { font-size: clamp(11px, 1.04vw, 15px); }
-.festival-footer .organizers .presenter img {
-  filter: drop-shadow(0 0 1px #fff0c4) drop-shadow(0 0 1px #fff0c4);
-}
+.footer-art-filters { position: absolute; pointer-events: none; }
+.festival-footer .organizers .presenter img { filter: url(#mp-logo-outline); }
 .footer-details small a { text-underline-offset: 2px; }
 
 @media (max-width: 900px) {
@@ -529,15 +528,16 @@ ol.festival-list li::marker { color: #8b201b; font-weight: 700; }
 /* Keep the credit pair, contact details and stadium in one centered column on phones. */
 @media (max-width: 700px) {
   .festival-footer {
-    --stadium-overhang: 0px;
+    --stadium-overhang: 16px;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: clamp(12px, 4vw, 22px);
-    padding: clamp(16px, 5vw, 28px) 5% 0;
+    padding: 8px 5% 0;
     text-align: center;
   }
   .festival-footer .organizers {
     grid-area: 1 / 1;
+    margin-top: 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: min(100%, 360px);
@@ -558,8 +558,12 @@ ol.festival-list li::marker { color: #8b201b; font-weight: 700; }
   }
   .festival-footer .organizers .presenter img {
     /* Center the visible mark within the asymmetrically padded source file. */
-    transform: translateX(-12%);
+    transform: translate(-19%, -4px);
   }
+  .festival-footer .organizers .presenter {
+    border-image: linear-gradient(transparent 8px, #d6b56366 8px) 1;
+  }
+  .festival-footer .organizers .collaborator img { transform: translateY(3px); }
   .festival-footer .organizers span { font-size: 13px; }
   .festival-footer .footer-details {
     grid-area: 2 / 1;
