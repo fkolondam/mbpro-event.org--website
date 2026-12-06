@@ -1,0 +1,3 @@
+# Cloudflare Workers deployment
+
+Static Astro output is deployed directly from dist; no automatic Astro adapter or runtime bindings are required for this baseline. Cloudflare installs locked dependencies, then runs `npm run validate`. Production deploy command: `npx --yes wrangler@4.171.0 deploy`. Preview command: `npx --yes wrangler@4.171.0 preview`. Production branch: main. Preview builds must not replace production. Custom domain is managed in Cloudflare dashboard; preserve email DNS. GitHub Actions remains available after billing unlock but Cloudflare is the interim validation gate. Registration routes are inactive. Before merging, require a successful Cloudflare preview for the exact PR head and review visual output.
