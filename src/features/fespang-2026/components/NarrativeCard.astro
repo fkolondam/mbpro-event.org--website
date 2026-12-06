@@ -2,9 +2,12 @@
 import { asset } from '../event';
 interface Props { title: string; description: string; icon: string; photo: string; tone?: string; }
 const { title, description, icon, photo, tone = 'green' } = Astro.props;
+const compactPhoto = photo.replace(/\.webp$/, '-640.webp');
 ---
 <article class:list={['narrative-chapter', `tone-${tone}`]}>
-  <img class="chapter-photo" src={asset(photo)} alt="" loading="lazy" decoding="async" />
+  <img class="chapter-photo" src={asset(photo)} alt="" loading="lazy" decoding="async"
+    srcset={`${asset(compactPhoto)} 640w, ${asset(photo)} 1120w`}
+    sizes="(max-width: 700px) 58vw, (max-width: 1480px) 30vw, 430px" />
   <span class="chapter-emblem" aria-hidden="true"><img src={asset(icon)} alt="" /></span>
   <div class="chapter-copy"><h3>{title}</h3><p>{description}</p></div>
 </article>
