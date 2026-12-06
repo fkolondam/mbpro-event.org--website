@@ -4,7 +4,7 @@ interface Props { title: string; description: string; icon: string; photo: strin
 const { title, description, icon, photo, tone = 'green' } = Astro.props;
 ---
 <article class:list={['narrative-chapter', `tone-${tone}`]}>
-  <div class="chapter-photo" aria-hidden="true" style={`--chapter-photo:url(${asset(photo)})`}></div>
+  <img class="chapter-photo" src={asset(photo)} alt="" loading="lazy" decoding="async" />
   <span class="chapter-emblem" aria-hidden="true"><img src={asset(icon)} alt="" /></span>
   <div class="chapter-copy"><h3>{title}</h3><p>{description}</p></div>
 </article>

@@ -151,3 +151,9 @@ test('R10 skips navigation and keeps registration information-only', () => {
  }
  assert.match(read(`${pageRoot}/hadiah/index.astro`), /showProgram=\{false\}/);
 });
+
+test('R11 reserves hero artwork space and defers below-fold editorial photos', () => {
+ const hero = read(`${feature}/components/HeroArtwork.astro`);
+ assert.match(hero, /alt="Dodol Tenjo Terpanjang" width="401" height="161" fetchpriority="high"/);
+ assert.match(read(`${feature}/components/NarrativeCard.astro`), /class="chapter-photo" src=\{asset\(photo\)\} alt="" loading="lazy"/);
+});
