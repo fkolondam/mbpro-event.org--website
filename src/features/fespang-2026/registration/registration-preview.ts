@@ -84,7 +84,25 @@ export async function initializeRegistrationPreview() {
         if (response.ok && result.registrationNumber) {
           complete = true;
           status.textContent = `Pendaftaran uji tersimpan. Nomor ${result.registrationNumber}. Status menunggu peninjauan.`;
-          if (kind === 'peserta') status.append(' Pembayaran belum tersedia.');
+          const receipt = root.querySelector<HTMLElement>('[data-receipt]')!;
+          receipt.querySelector('[data-number]')!.textContent = result.registrationNumber;
+          const fee = receipt.querySelector('[data-fee]');
+          if (fee) {
+            const amount = result.payment?.amountIdr;
+            fee.textContent = Number.isInteger(amount)
+              ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount)
+              : 'Biaya pendaftaran belum ditetapkan.';
+          }
+          receipt.hidden = false;
+          receipt.focus();
+          form.hidden = true;
+          try {
+            const qr = await import('qrcode');
+            await qr.toCanvas(receipt.querySelector('canvas'), result.registrationNumber, { width: 180 });
+            receipt.querySelector<HTMLElement>('[data-ticket-preview]')!.hidden = false;
+          } catch {
+            // The registration number stays available if QR rendering fails.
+          }
         } else {
           status.textContent = response.status === 409
             ? 'NIK contoh ini sudah terdaftar pada jalur tersebut.'

@@ -42,7 +42,7 @@ export async function saveRegistration(env, record, ctx) {
   const id = `FSP-${record.kind === 'peserta' ? 'P' : 'T'}-${record.idempotencyKey.replaceAll('-', '').toUpperCase()}`;
   // This built-in key is used solely with strictly synthetic preview identifiers.
   const hash = await fingerprint(record.nik, env.REGISTRATION_NIK_KEY ?? 'fespang-preview-only-synthetic-nik');
-  const documentKey = `${event}/${record.kind}/${id}.png`;
+  const documentKey = `${event}/${record.kind}/${id}-${hash}.png`;
   const payload = JSON.stringify(record.details);
   const db = env.REGISTRATION_DB;
   const byIdentity = () => db.prepare(`
@@ -73,5 +73,11 @@ export async function saveRegistration(env, record, ctx) {
   if (record.kind === 'peserta' && env.GOOGLE_SHEETS_TARGETS && ctx) {
     ctx.waitUntil(exportParticipants(env, id).catch(() => console.warn('Participant export pending retry')));
   }
-  return { registrationNumber: id, status: row.status, payment: record.kind === 'peserta' ? 'not_available' : null };
+  const settings = record.kind === 'peserta'
+    ? await db.prepare('SELECT participant_fee_idr FROM registration_settings WHERE event = ?').bind(event).first()
+    : null;
+  const payment = record.kind === 'peserta'
+    ? { status: 'not_available', amountIdr: settings?.participant_fee_idr ?? null }
+    : null;
+  return { registrationNumber: id, status: row.status, payment };
 }

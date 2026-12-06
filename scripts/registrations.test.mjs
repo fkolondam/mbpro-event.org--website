@@ -56,7 +56,7 @@ test('database enforces one participant and one tenant per identity, including r
   const winner = results[0].duplicate ? competing : first;
   const saved = results.find(r => !r.duplicate);
   assert.equal((await saveRegistration(env, winner)).registrationNumber, saved.registrationNumber);
-  assert.equal(saved.payment, 'not_available');
+  assert.deepEqual(saved.payment, { status: 'not_available', amountIdr: null });
   assert.equal((await saveRegistration(env, validatePreviewRegistration(fixture('tenant')))).status, 'pending_review');
   assert.equal((await saveRegistration(env, validatePreviewRegistration(fixture('tenant')))).duplicate, true);
   assert.equal(env.files.size, 2);

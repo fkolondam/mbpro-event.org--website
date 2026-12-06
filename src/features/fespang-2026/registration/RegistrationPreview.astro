@@ -40,6 +40,22 @@ const { kind } = Astro.props;
       <button class="action" type="submit" disabled>Simpan pendaftaran uji</button>
       <p role="status" data-registration-status>Memuat verifikasi…</p>
     </form>
+    <section class="registration-receipt" data-receipt tabindex="-1" hidden>
+      <h3>Bukti pendaftaran uji</h3>
+      <p>Nomor pendaftaran <strong data-number></strong></p>
+      <p>Status menunggu peninjauan.</p>
+      <div data-ticket-preview hidden>
+        <canvas width="180" height="180" role="img" aria-label="QR referensi nomor pendaftaran"></canvas>
+        <p>QR referensi pendaftaran. Tiket masuk diterbitkan melalui alur konfirmasi acara.</p>
+      </div>
+      {kind === 'peserta' && (
+        <section class="registration-payment">
+          <h4>Pembayaran peserta</h4>
+          <p data-fee></p>
+          <p>Pembayaran belum tersedia.</p>
+        </section>
+      )}
+    </section>
   </template>
 </section>
 <style>
@@ -58,7 +74,14 @@ const { kind } = Astro.props;
   button { justify-self: start; font: inherit; cursor: pointer; }
   button:disabled { cursor: wait; opacity: 0.65; }
   .document-button { border: 1px solid #927039; background: #fffdf6; border-radius: 8px; padding: 6px 10px; }
-  [data-registration-status] { overflow-wrap: anywhere; }
+  [data-registration-status], [data-number] { overflow-wrap: anywhere; }
+  .registration-receipt, .registration-payment {
+    padding: 16px; border: 1px solid #b6802866;
+    border-radius: 12px; background: #fffdf6;
+  }
+  .registration-payment { margin-top: 14px; }
+  .registration-receipt h3, .registration-payment h4 { margin: 0; color: #103e2b; }
+  canvas { display: block; width: 180px; max-width: 100%; height: auto; }
 </style>
 <script>
   import { initializeRegistrationPreview } from './registration-preview';
