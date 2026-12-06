@@ -112,10 +112,18 @@ test('refinement 09 preserves official labels and composes the prize gallery and
  assert.match(prize,/class="panel prize-stage"/);
  assert.match(prize,/prizes.map/);
  const participation=read(`${feature}/components/Participation.astro`);
- assert.match(participation,/journey-r08-02\.webp/);
- assert.match(participation,/journey-r08-08\.webp/);
+ assert.match(participation,/participation-r09e-peserta\.webp/);
+ assert.match(participation,/participation-r09e-tenant\.webp/);
  assert.match(participation,/bukan dokumentasi/);
  const footer=read(`${feature}/components/FestivalFooter.astro`);
  assert.match(footer,/stadium-scene/);
  assert.match(footer,/08111151984/);
+});
+
+test('refinement 09E uses five dedicated artwork assets and preserves footer correction',()=>{
+ const css=read(`${feature}/festival.css`);
+ assert.match(css,/R09D correction/);
+ for(const n of ['prize-r09e-stage.webp','prize-r09e-umroh.webp','ornament-r09e-ribbon.webp','participation-r09e-peserta.webp','participation-r09e-tenant.webp'])assert.ok(exists(path.join(assets,n)),n);
+ assert.match(css,/prize-r09e-stage\.webp/);assert.match(css,/prize-r09e-umroh\.webp/);
+ assert.match(read(`${pageRoot}/index.astro`),/ornament-r09e-ribbon\.webp/);
 });

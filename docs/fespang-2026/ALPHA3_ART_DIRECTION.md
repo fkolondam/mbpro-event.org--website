@@ -33,3 +33,6 @@ Thirteen generated illustrations (eight journey, four editorial, one feature) re
 - D: open sponsor strips and expanded stadium composition; official logos and contact preserved.
 - No new binary assets, no production merge; preview visual acceptance and responsive QA pending.
 - R09D correction: reserve stadium in footer grid; remove 260% zoom and crop only transparent image margins after desktop screenshots showed content overlap. Visual recheck pending.
+
+### Refinement 09E — dedicated artwork and artistic finishing (candidate)
+Five independent optimized WebP assets: participant and tenant illustrations, transparent Umroh frame, prize stage, botanical ribbon. Preserve all approved prize images and labels, R08 scenes, R09D footer correction, registration state and official logos. Visual acceptance pending.
