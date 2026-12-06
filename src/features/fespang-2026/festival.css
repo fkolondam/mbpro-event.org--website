@@ -132,3 +132,34 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
 @media(max-width:700px){.hero .festival-main-nav a,.subpage-top .festival-main-nav a{font-size:15px;padding:7px 6px 12px;min-height:44px}.hero .identity{border-bottom-width:5px}}
 @media(max-width:360px){.hero .festival-main-nav a,.subpage-top .festival-main-nav a{font-size:14px;padding-inline:5px}}
 @media(prefers-reduced-motion:reduce){.narrative-chapter:hover,.narrative-chapter:nth-child(even):hover,.journey-stop:hover,.journey-stop:hover .journey-photo img{transform:none}.festival-main-nav a:before,.festival-main-nav a:after{transition:none!important}}
+
+/* Refinement 05 — shared masthead, restrained synchronized artwork motion. */
+.hero,.subpage-top{--masthead-inset:4%;--identity-height:clamp(54px,6vw,84px)}
+.hero,.subpage-top{padding-inline:var(--masthead-inset);padding-top:0}
+.hero .identity,.subpage-top .identity{box-sizing:border-box;height:var(--identity-height);margin-inline:calc(-1 * var(--masthead-inset) / .92);padding:7px 7%;gap:7%;background:#fff;border-bottom:5px dashed #a77a30}
+.hero .identity>img,.subpage-top .identity>img,.hero .identity>a,.subpage-top .identity>a{width:24%;max-width:240px;height:100%;display:block;object-fit:contain;filter:none}
+.identity>a>img{width:100%;height:100%;object-fit:contain;filter:none}
+.hero .festival-main-nav,.subpage-top .festival-main-nav{margin:0 calc(-1 * var(--masthead-inset) / .92);padding:5px 4%;background:#103e2bd9;border-radius:0;gap:4px clamp(8px,1.5vw,22px)}
+.hero .festival-main-nav:before,.subpage-top .festival-main-nav:before{display:none}
+.title-art .title-shine{position:relative}
+.title-shine:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(112deg,transparent 38%,#fff8d988 48%,#fffdf2dd 50%,#fff8d988 52%,transparent 62%);background-size:250% 100%;background-position:100% 0;mask:url(/assets/fespang-2026/01_judul_dodol_tenjo_terpanjang.svg) center/100% 100% no-repeat;mix-blend-mode:screen}
+.hero-caption{padding-inline:clamp(18px,9vw,128px)}
+.hero-caption:before,.hero-caption:after{width:clamp(100px,29%,350px);background-size:cover;opacity:.9;mask-image:linear-gradient(90deg,#000 0%,#000d 40%,transparent 100%)}
+.hero-caption>span{-webkit-text-stroke:.35px #092d20;paint-order:stroke fill;text-shadow:0 1px 1px #092d20}
+.hero-caption .action{isolation:isolate;overflow:hidden}
+.hero-caption .action:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 34%,#fff7d9aa 49%,transparent 65%);transform:translateX(-125%);opacity:0}
+@keyframes fespang-title-sweep{0%{opacity:0;background-position:100% 0}20%{opacity:.8}80%{opacity:.65}100%{opacity:0;background-position:0 0}}
+@keyframes fespang-leaf-sway{0%,100%{transform:rotate(0)}30%{transform:rotate(-1.25deg) translateY(-2px)}68%{transform:rotate(.9deg) translateY(1px)}}
+@keyframes fespang-badge-float{0%,100%{transform:translateY(0) scale(1)}48%{transform:translateY(-3px) scale(1.012)}}
+@keyframes fespang-badge-type{0%,100%{transform:translateY(0)}52%{transform:translateY(-1.5px)}}
+@keyframes fespang-button-sweep{0%{transform:translateX(-125%);opacity:0}20%{opacity:.8}80%{opacity:.65}100%{transform:translateX(125%);opacity:0}}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+.title-art:hover .title-shine:after{animation:fespang-title-sweep 1.65s ease-in-out both}
+.title-art:hover:before{animation:fespang-leaf-sway 1.85s ease-in-out both;transform-origin:50% 75%}
+.title-art:hover .festival{animation:fespang-badge-float 1.65s .12s ease-in-out both}
+.title-art:hover .festival img{animation:fespang-badge-type 1.55s .22s ease-in-out both}
+.hero-caption .action:hover:after{animation:fespang-button-sweep 1.15s ease-in-out both}
+}
+@media(prefers-reduced-motion:no-preference){.hero-caption .action:focus-visible:after{animation:fespang-button-sweep 1.15s ease-in-out both}}
+@media(max-width:700px){.hero,.subpage-top{--masthead-inset:3%;--identity-height:57px}.hero .identity,.subpage-top .identity{margin-inline:calc(-1 * var(--masthead-inset) / .94);padding:6px 4%;gap:4%}.hero .identity>img,.subpage-top .identity>img,.hero .identity>a,.subpage-top .identity>a{width:30%}.hero .festival-main-nav,.subpage-top .festival-main-nav{margin-inline:calc(-1 * var(--masthead-inset) / .94);padding:3px 3%;gap:0 7px}.hero-caption{padding:11px 25px}.hero-caption:before,.hero-caption:after{width:34%;opacity:.65}}
+@media(prefers-reduced-motion:reduce){.title-shine:after,.hero-caption .action:after{display:none}}

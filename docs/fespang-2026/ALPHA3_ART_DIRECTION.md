@@ -13,3 +13,6 @@ Identity strip height reduced 25%, original title group scaled from 63% to 53% d
 
 ## Refinement 04
 5px dashed identity border. Nunito upright bold navigation, no link text shadows, CSS-drawn gold curved underline and diamond terminal independent of ornament image transparency. Card hover lift 5px, stronger shadows and subtle journey image zoom on fine pointers, reduced-motion respected. Browser verification pending.
+
+## Refinement 05
+Shared identity component and consistent masthead heights; full-width rectangular translucent green nav without gradient. Hover-only masked title shine, low-amplitude leaf sway, synchronized badge and badge artwork movement; all one-shot and disabled for reduced motion. Larger mirrored schedule ornaments, subtle dark text stroke and CTA shine. The badge artwork includes 2026, so its lettering moves together without modifying the approved SVG. Browser visual QA remains open.

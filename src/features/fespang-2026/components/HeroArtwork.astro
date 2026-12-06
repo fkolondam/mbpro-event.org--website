@@ -1,16 +1,13 @@
 ---
+import FestivalIdentity from './FestivalIdentity.astro';
 import FestivalNav from './FestivalNav.astro';
 import { asset, festival, url } from '../event';
 ---
 <header class="hero" id="hero">
-  <div class="identity">
-    <img src={asset('03_logo_peringatan_hari_ibu.webp')} alt="Peringatan Hari Ibu" />
-    <img src={asset('04_logo_espang.webp')} alt="FESPANG" />
-    <img src={asset('05_pemecahan_rekor_muri_medali.webp')} alt="Pencatatan Rekor MURI" />
-  </div>
+  <FestivalIdentity />
   <FestivalNav />
   <div class="title-art">
-    <h1><img src={asset('01_judul_dodol_tenjo_terpanjang.svg')} alt="Dodol Tenjo Terpanjang" fetchpriority="high" /></h1>
+    <h1 class="title-shine"><img src={asset('01_judul_dodol_tenjo_terpanjang.svg')} alt="Dodol Tenjo Terpanjang" fetchpriority="high" /></h1>
     <div class="festival"><img src={asset('02_festival_pangan_2026.svg')} alt="Festival Pangan 2026" /></div>
   </div>
   <img class="tagline" src={asset('08_tagline_pangan_lokal_kebanggaan_bersama.svg')} alt="Pangan Lokal Kebanggaan Bersama" />
