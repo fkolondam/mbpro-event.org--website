@@ -16,3 +16,6 @@ Identity strip height reduced 25%, original title group scaled from 63% to 53% d
 
 ## Refinement 05
 Shared identity component and consistent masthead heights; full-width rectangular translucent green nav without gradient. Hover-only masked title shine, low-amplitude leaf sway, synchronized badge and badge artwork movement; all one-shot and disabled for reduced motion. Larger mirrored schedule ornaments, subtle dark text stroke and CTA shine. The badge artwork includes 2026, so its lettering moves together without modifying the approved SVG. Browser visual QA remains open.
+
+## Refinement 06
+Shared identity uses a centered 1:1.32:1 grid and taller center mark. Restore contained schedule ornaments with 23% width and delayed transparency fade; recessed lettering via dark upper edge and subtle lower highlight. Remove footer wave ornament and compact organizer/date/stadium layout, stadium anchored bottom right. Existing hero and button animation unchanged. Optical sizing and actual text appearance require browser QA.
