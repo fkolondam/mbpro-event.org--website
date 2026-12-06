@@ -10,3 +10,6 @@ Tighten vertical rhythm and align prize/program headings, improve reading sizes,
 
 ## Refinement 03 — hero/navigation
 Identity strip height reduced 25%, original title group scaled from 63% to 53% desktop and 81% to 69% mobile. Heritage italic nav without button fills, ornamental hover and route-aware aria-current including child paths. Reuse approved mirrored botanical flourish with inward transparency at date ribbon ends. No new artwork; visual QA pending.
+
+## Refinement 04
+5px dashed identity border. Nunito upright bold navigation, no link text shadows, CSS-drawn gold curved underline and diamond terminal independent of ornament image transparency. Card hover lift 5px, stronger shadows and subtle journey image zoom on fine pointers, reduced-motion respected. Browser verification pending.

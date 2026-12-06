@@ -115,3 +115,20 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
 @media(max-width:700px){.hero .identity{height:57px;padding:6px 4%}.hero .festival-main-nav,.subpage-top .festival-main-nav{gap:0 7px;padding:0 3px;margin-top:10px}.hero .festival-main-nav a,.subpage-top .festival-main-nav a{min-height:44px;font-size:19px;padding:6px 5px}.hero .title-art{width:69%;margin-top:28px}.hero .tagline{width:16%;top:43%}.hero-caption{padding:11px 25px}.hero-caption:before,.hero-caption:after{width:25%;opacity:.5}}
 @media(max-width:360px){.hero .festival-main-nav a,.subpage-top .festival-main-nav a{font-size:17px}.hero .title-art{width:74%}}
 @media(prefers-reduced-motion:reduce){.festival-main-nav a,.festival-main-nav a:after{transition:none!important}}
+
+/* Refinement 04: rounded modern typography, visible hand-drawn underline, card lift. */
+.hero .identity{border-bottom:5px dashed #a77a30}
+.hero .festival-main-nav:before,.subpage-top .festival-main-nav:before{inset:-5px -3%;background:radial-gradient(ellipse at center,#092d20ee 0%,#092d20d9 58%,#092d2070 83%,transparent 100%)}
+.hero .festival-main-nav a,.subpage-top .festival-main-nav a{font-family:"Nunito",ui-rounded,"Trebuchet MS",Arial,sans-serif;font-weight:800;font-style:normal;font-size:clamp(15px,1.55vw,22px);letter-spacing:.015em;text-shadow:none;filter:none;box-shadow:none;background:none;border:0;padding:8px 10px 14px;transition:color .2s ease}
+.hero .festival-main-nav a:hover,.subpage-top .festival-main-nav a:hover,.hero .festival-main-nav a[aria-current],.subpage-top .festival-main-nav a[aria-current]{text-shadow:none;filter:none;box-shadow:none;font-style:normal;color:#ffe098;background:none}
+.festival-main-nav a:after{inset:auto 9% 3px;height:10px;background:none;border-bottom:3px solid #f9cf70;border-radius:0 0 55% 35%;transform:scaleX(.3) rotate(-3deg);opacity:0;transition:opacity .22s ease,transform .25s cubic-bezier(.2,.75,.25,1)}
+.festival-main-nav a:before{content:"";position:absolute;bottom:1px;right:8%;width:6px;height:6px;transform:rotate(45deg) scale(.5);background:#f9cf70;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none}
+.festival-main-nav a:hover:after,.festival-main-nav a:focus-visible:after,.festival-main-nav a[aria-current]:after{opacity:1;transform:scaleX(1) rotate(-3deg)}
+.festival-main-nav a:hover:before,.festival-main-nav a:focus-visible:before,.festival-main-nav a[aria-current]:before{opacity:1;transform:rotate(45deg) scale(1)}
+.hero .festival-main-nav a[aria-current],.subpage-top .festival-main-nav a[aria-current]{font-weight:900}
+.narrative-chapter,.narrative-chapter:nth-child(even),.journey-stop{transition:transform .28s cubic-bezier(.2,.75,.25,1),box-shadow .28s ease,border-color .28s ease}
+.journey-photo img,.chapter-photo{transition:transform .4s cubic-bezier(.2,.75,.25,1)}
+@media(hover:hover) and (pointer:fine){.narrative-chapter:hover,.narrative-chapter:nth-child(even):hover,.journey-stop:hover{transform:translateY(-5px);box-shadow:0 12px 26px -5px #51381155,0 4px 9px #103e2b24;border-color:#b0802f}.journey-stop:hover .journey-photo img{transform:scale(1.035)}}
+@media(max-width:700px){.hero .festival-main-nav a,.subpage-top .festival-main-nav a{font-size:15px;padding:7px 6px 12px;min-height:44px}.hero .identity{border-bottom-width:5px}}
+@media(max-width:360px){.hero .festival-main-nav a,.subpage-top .festival-main-nav a{font-size:14px;padding-inline:5px}}
+@media(prefers-reduced-motion:reduce){.narrative-chapter:hover,.narrative-chapter:nth-child(even):hover,.journey-stop:hover,.journey-stop:hover .journey-photo img{transform:none}.festival-main-nav a:before,.festival-main-nav a:after{transition:none!important}}
