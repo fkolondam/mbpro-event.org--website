@@ -47,11 +47,11 @@ test('invalid requests stop before calling Siteverify', async () => {
 });
 
 test('all three forms validate with Cloudflare before indicating success', async (t) => {
-  const siteverify = t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
-    assert.equal(options.method, 'POST');
-    assert.equal(options.headers['Content-Type'], 'application/json');
-    const payload = JSON.parse(options.body);
+  const siteverify = t.mock.method(globalThis, 'fetch', async (request) => {
+    assert.equal(request.url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+    assert.equal(request.method, 'POST');
+    assert.equal(request.headers.get('Content-Type'), 'application/json');
+    const payload = await request.json();
     assert.equal(payload.response, token);
     assert.ok(payload.secret);
     return Response.json({ success: true, hostname: 'example.com' });

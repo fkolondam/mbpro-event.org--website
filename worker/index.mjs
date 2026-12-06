@@ -72,16 +72,17 @@ export default {
     }
 
     try {
-      const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      const verification = new Request('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ secret: keys.secret, response: token }),
         signal: globalThis.AbortSignal?.timeout?.(7000),
-        redirect: 'error',
+        redirect: 'manual',
       });
+      const response = await fetch(verification);
       if (!response.ok) {
         console.warn('Turnstile Siteverify HTTP status:', response.status);
-        return json({ error: 'verification-unavailable', upstreamStatus: response.status }, 503);
+        return json({ error: 'verification-unavailable' }, 503);
       }
       const result = await response.json();
       // Cloudflare's official test credentials return a fixed hostname and omit action.
@@ -93,7 +94,7 @@ export default {
     } catch (error) {
       const failure = error instanceof Error ? error.name : 'UnknownError';
       console.warn('Turnstile Siteverify request failed:', failure);
-      return json({ error: 'verification-unavailable', failure }, 503);
+      return json({ error: 'verification-unavailable' }, 503);
     }
   },
 };
