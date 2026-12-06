@@ -6,9 +6,9 @@ interface Props { showLink?: boolean; }
 const { showLink = true } = Astro.props;
 ---
 <section class="editorial" id="tentang">
-  <p class="eyebrow">Warisan pangan · Kebersamaan · UMKM</p>
+  <div class="editorial-intro"><p class="eyebrow">Warisan pangan · Kebersamaan · UMKM</p>
   <h2>Lebih dari sebuah festival pangan</h2>
-  <p class="intro">FESPANG menyatukan promosi pangan lokal, pelestarian budaya, pemberdayaan UMKM, serta momentum Peringatan Hari Ibu dan apresiasi organisasi wanita.</p>
+  <p class="intro">FESPANG menyatukan promosi pangan lokal, pelestarian budaya, pemberdayaan UMKM, serta momentum Peringatan Hari Ibu dan apresiasi organisasi wanita.</p></div>
   <div class="narratives">{narratives.map(item => <NarrativeCard {...item} />)}</div>
   {showLink && <p class="festival-links"><a class="text-link" href={url('tentang')}>Kenali FESPANG lebih dekat</a></p>}
 </section>

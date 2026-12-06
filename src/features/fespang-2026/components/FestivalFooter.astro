@@ -2,7 +2,7 @@
 import { asset, festival } from '../event';
 ---
 <footer class="festival-footer">
-  <div class="organizers"><img src={asset('39_logo_mb_production.webp')} alt="MB Production" loading="lazy" /><img src={asset('40_logo_mp_kucing_oranye.webp')} alt="MP Event Management" loading="lazy" /></div>
+  <div class="organizers"><div class="presenter"><span>Presented by</span><img src={asset('40_logo_mp_kucing_oranye.webp')} alt="MP Event Management" loading="lazy" /></div><div class="collaborator"><span>Collaborated with</span><img src={asset('39_logo_mb_production.webp')} alt="MB Production" loading="lazy" /></div></div>
   <div>
     <strong>{festival.dateLabel}</strong><br />
     {festival.venue}, {festival.city}<br />

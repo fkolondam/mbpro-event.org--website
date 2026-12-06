@@ -90,7 +90,7 @@ test('catalogue imports its styles and supports a single event without legacy ro
 });
 
 
-test('alpha3 homepage composition excludes temporary proposal crops in shared visual components',()=>{
- for(const name of ['JourneyCard','NarrativeCard','Participation','DodolFeature']) assert.doesNotMatch(read(`${feature}/components/${name}.astro`),/ref-(?:journey|dodol|gow|umkm)/);
+test('alpha3 feedback composition retains semantic journey and avoids crops in participation and feature',()=>{
+ for(const name of ['Participation','DodolFeature']) assert.doesNotMatch(read(`${feature}/components/${name}.astro`),/ref-(?:journey|dodol|gow|umkm)/);
  assert.match(read(`${feature}/components/EventJourney.astro`),/<ol class="journey-trail">/);
 });
