@@ -94,7 +94,7 @@ test('alpha3 feedback composition retains semantic journey and dedicated dodol i
  for(const name of ['Participation']) assert.doesNotMatch(read(`${feature}/components/${name}.astro`),/ref-(?:journey|dodol|gow|umkm)/);
  assert.match(read(`${feature}/components/EventJourney.astro`),/<ol class="journey-trail">/);
  assert.match(read(`${feature}/components/DodolFeature.astro`),/feature-r08-dodol\.webp/);
- const footer=read(`${feature}/components/FestivalFooter.astro`);assert.match(footer,/Presented by[\s\S]*40_logo_mp_kucing_oranye[\s\S]*Collaborated with[\s\S]*39_logo_mb_production/);
+ const footer=read(`${feature}/components/FestivalFooter.astro`);assert.match(footer,/40_logo_mp_kucing_oranye[\s\S]*Presented by[\s\S]*39_logo_mb_production[\s\S]*Collaboration with/);
 });
 
 
