@@ -25,3 +25,10 @@ Increase optical center logo scale and maintain shared header. Flip both schedul
 
 ## Refinement 08 — complete asset handoff
 Thirteen generated illustrations (eight journey, four editorial, one feature) registered as review candidates. Existing official branding and event details preserved. Footer follows approved concept composition (not generated logos or copy). Actual record remains unverified. Browser QA and approval remain open.
+
+### Refinement 09 — continuous festival composition (candidate)
+- A: centered Umroh artwork and full-width prize stage, preserving approved product labels and images.
+- B: opposed participation scenes using two existing R08 illustrative images, retaining registration information links and explicit illustration disclosure.
+- C: botanical transitions and softer feature background using existing ornaments.
+- D: open sponsor strips and expanded stadium composition; official logos and contact preserved.
+- No new binary assets, no production merge; preview visual acceptance and responsive QA pending.

@@ -107,3 +107,15 @@ test('refinement 08 uses thirteen independent reconstruction candidates',()=>{
  for(const n of ['pelestarian','pemberdayaan','perempuan','kebanggaan']){const f='editorial-r08-'+n+'.webp';assert.ok(editorial.includes(f));assert.ok(exists(path.join(assets,f)));}
  assert.ok(exists(path.join(assets,'feature-r08-dodol.webp')));
 });
+test('refinement 09 preserves official labels and composes the prize gallery and participation',()=>{
+ const prize=read(`${feature}/components/PrizeAndProgram.astro`);
+ assert.match(prize,/class="panel prize-stage"/);
+ assert.match(prize,/prizes.map/);
+ const participation=read(`${feature}/components/Participation.astro`);
+ assert.match(participation,/journey-r08-02\.webp/);
+ assert.match(participation,/journey-r08-08\.webp/);
+ assert.match(participation,/bukan dokumentasi/);
+ const footer=read(`${feature}/components/FestivalFooter.astro`);
+ assert.match(footer,/stadium-scene/);
+ assert.match(footer,/08111151984/);
+});
