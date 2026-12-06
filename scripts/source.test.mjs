@@ -90,7 +90,9 @@ test('catalogue imports its styles and supports a single event without legacy ro
 });
 
 
-test('alpha3 feedback composition retains semantic journey and avoids crops in participation and feature',()=>{
- for(const name of ['Participation','DodolFeature']) assert.doesNotMatch(read(`${feature}/components/${name}.astro`),/ref-(?:journey|dodol|gow|umkm)/);
+test('alpha3 feedback composition retains semantic journey and dedicated dodol illustration',()=>{
+ for(const name of ['Participation']) assert.doesNotMatch(read(`${feature}/components/${name}.astro`),/ref-(?:journey|dodol|gow|umkm)/);
  assert.match(read(`${feature}/components/EventJourney.astro`),/<ol class="journey-trail">/);
+ assert.match(read(`${feature}/components/DodolFeature.astro`),/ref-dodol\.webp/);
+ const footer=read(`${feature}/components/FestivalFooter.astro`);assert.match(footer,/Presented by[\s\S]*40_logo_mp_kucing_oranye[\s\S]*Collaborated with[\s\S]*39_logo_mb_production/);
 });

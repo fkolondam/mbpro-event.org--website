@@ -4,3 +4,6 @@ This slice removes temporary proposal crops from the homepage's editorial, journ
 
 ## Alpha.2 feedback applied to alpha.3
 Restore editorial and journey photo cards as requested; existing proposal illustrations are provisional pending clean COPYCAT reconstruction. Add white identity strip, dashed border, subtle hover, intro radial white fade, dividers, symmetric dodol frame, and MP-first footer credits. No new image approved; inspect crop legibility before visual sign-off.
+
+## Refinement 02 — screenshot review
+Tighten vertical rhythm and align prize/program headings, improve reading sizes, restore dedicated dodol illustration (provisional proposal crop), balance sponsor strips and separate footer content from bottom artwork. Journey images remain provisional; positioning is not reconstruction. Browser QA and clean artwork replacement remain open. No changes to production or portal state.
