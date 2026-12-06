@@ -308,7 +308,9 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
 }
 .festival-transition img { width: 100%; }
 .paper .festival-transition + .editorial { margin-top: clamp(12px, 2vw, 24px); }
-.paper .festival-transition + .editorial::before { display: none; }
+.paper .festival-transition + .editorial::before,
+.festival-transition + .editorial .editorial-intro::before,
+.festival-transition + .editorial .editorial-intro::after { display: none; }
 
 .dodol-photo-frame {
   padding: 0;
