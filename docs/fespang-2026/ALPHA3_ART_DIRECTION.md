@@ -22,3 +22,6 @@ Shared identity uses a centered 1:1.32:1 grid and taller center mark. Restore co
 
 ## Refinement 07
 Increase optical center logo scale and maintain shared header. Flip both schedule flourishes horizontally with 25% larger width; retain engraved lettering and shine. Increase stadium size target 30% with desktop absolute bottom-right placement and allow upper overflow. Add brown-toned decorative backdrop derived from the approved green leaves SVG; the exact requested brown original was not found in the repository. Original approved files unchanged. Browser optical QA remains open.
+
+## Refinement 08 — complete asset handoff
+Thirteen generated illustrations (eight journey, four editorial, one feature) registered as review candidates. Existing official branding and event details preserved. Footer follows approved concept composition (not generated logos or copy). Actual record remains unverified. Browser QA and approval remain open.

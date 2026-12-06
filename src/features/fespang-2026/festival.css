@@ -199,3 +199,19 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
 @media(min-width:901px){.festival-footer .stadium{position:absolute;bottom:0;right:0;width:29%;max-width:429px;max-height:227.5px;transform:none}.festival-footer{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);padding-right:32%;min-height:140px}}
 @media(max-width:900px){.festival-footer{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.festival-footer .stadium{grid-column:2;width:110.5%;max-height:162.5px;transform:none}}
 @media(max-width:700px){.hero .identity,.subpage-top .identity{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr);padding-inline:5%;gap:10px}.hero .identity>a>img,.subpage-top .identity>a>img{transform:scale(1.22)}.hero-caption:before,.hero-caption:after{width:37.5%;opacity:.82}.festival-footer .stadium{width:130%;max-height:143px;justify-self:end}.festival-footer .organizers,.footer-details{grid-column:1/-1}}
+
+/* Refinement 08: editorial and journey reconstruction and compact footer; candidate. */
+.journey-photo img{object-position:center center}
+.chapter-photo{background-position:65% center}
+.dodol-photo-frame .feature-photo{object-fit:cover;object-position:center center}
+.festival-footer{position:relative;isolation:isolate;overflow:visible;background:#103e2b;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;padding:24px 34% 24px 5%;min-height:156px;text-align:left}
+.festival-footer:before,.festival-footer:after{content:none;display:none}
+.festival-footer .organizers{width:100%;max-width:none;gap:20px;padding:0;align-items:center}
+.festival-footer .organizers>div{border-right:1px solid #d6b56366;padding-right:12px;min-width:0}
+.festival-footer .organizers span{color:#fff1ca;font-size:clamp(12px,1.2vw,17px);white-space:normal}
+.festival-footer .organizers img{height:clamp(58px,6vw,90px)}
+.festival-footer .organizers .collaborator img{height:clamp(46px,4.8vw,72px)}
+.footer-details{padding:0;line-height:1.5}
+.festival-footer .stadium{position:absolute;bottom:0;right:0;width:34%;max-width:490px;max-height:260px;height:auto;margin:0;transform:none;object-fit:contain;object-position:right bottom;pointer-events:none}
+@media(max-width:900px){.festival-footer{grid-template-columns:1fr;padding-right:36%;gap:14px}.festival-footer .organizers{max-width:300px}.festival-footer .stadium{width:35%;max-height:190px}}
+@media(max-width:700px){.festival-footer{display:grid;grid-template-columns:1fr;padding:24px 5% 0;text-align:center;gap:16px}.festival-footer .organizers,.footer-details{grid-column:1;justify-self:center}.festival-footer .organizers>div:last-child{border-right:0}.festival-footer .stadium{position:static;grid-column:1;justify-self:end;width:64%;max-height:160px}}

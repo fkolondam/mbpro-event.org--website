@@ -93,6 +93,17 @@ test('catalogue imports its styles and supports a single event without legacy ro
 test('alpha3 feedback composition retains semantic journey and dedicated dodol illustration',()=>{
  for(const name of ['Participation']) assert.doesNotMatch(read(`${feature}/components/${name}.astro`),/ref-(?:journey|dodol|gow|umkm)/);
  assert.match(read(`${feature}/components/EventJourney.astro`),/<ol class="journey-trail">/);
- assert.match(read(`${feature}/components/DodolFeature.astro`),/ref-dodol\.webp/);
+ assert.match(read(`${feature}/components/DodolFeature.astro`),/feature-r08-dodol\.webp/);
  const footer=read(`${feature}/components/FestivalFooter.astro`);assert.match(footer,/Presented by[\s\S]*40_logo_mp_kucing_oranye[\s\S]*Collaborated with[\s\S]*39_logo_mb_production/);
+});
+
+
+test('refinement 08 uses thirteen independent reconstruction candidates',()=>{
+ const card=read(`${feature}/components/JourneyCard.astro`);
+ assert.doesNotMatch(card,/ref-journey-/);
+ for(let i=1;i<=8;i++){const name=`journey-r08-${String(i).padStart(2,'0')}.webp`;assert.ok(card.includes(name));assert.ok(exists(path.join(assets,name)));}
+ assert.match(read(`${feature}/components/EventJourney.astro`),/bukan dokumentasi acara/);
+ const editorial=read(`${feature}/content.ts`);
+ for(const n of ['pelestarian','pemberdayaan','perempuan','kebanggaan']){const f='editorial-r08-'+n+'.webp';assert.ok(editorial.includes(f));assert.ok(exists(path.join(assets,f)));}
+ assert.ok(exists(path.join(assets,'feature-r08-dodol.webp')));
 });
