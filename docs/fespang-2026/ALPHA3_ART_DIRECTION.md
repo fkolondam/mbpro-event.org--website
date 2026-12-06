@@ -32,3 +32,4 @@ Thirteen generated illustrations (eight journey, four editorial, one feature) re
 - C: botanical transitions and softer feature background using existing ornaments.
 - D: open sponsor strips and expanded stadium composition; official logos and contact preserved.
 - No new binary assets, no production merge; preview visual acceptance and responsive QA pending.
+- R09D correction: reserve stadium in footer grid; remove 260% zoom and crop only transparent image margins after desktop screenshots showed content overlap. Visual recheck pending.
