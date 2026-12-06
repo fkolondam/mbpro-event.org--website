@@ -47,7 +47,8 @@ const { kind } = Astro.props;
       )}
       <div class="submission">
         <div data-challenge></div>
-        <p role="status" data-registration-status>Memuat verifikasi keamanan…</p>
+        <p role="status" data-challenge-status>Memuat verifikasi keamanan…</p>
+        <p role="status" data-registration-status></p>
         <button class="action" type="submit" disabled>Kirim pendaftaran</button>
       </div>
     </form>
@@ -90,7 +91,8 @@ const { kind } = Astro.props;
   .option input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: #103e2b; }
   .submission { padding-block: 4px; }
   [data-challenge] { overflow-x: auto; }
-  [data-registration-status] { margin: 0; }
+  [data-challenge-status], [data-registration-status] { margin: 0; }
+  [data-registration-status]:empty { display: none; }
   [hidden] { display: none; }
   button { font: inherit; cursor: pointer; min-height: 44px; }
   button:disabled { cursor: wait; opacity: 0.65; }

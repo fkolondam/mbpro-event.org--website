@@ -14,6 +14,7 @@ export async function initializeRegistrationPreview() {
     root.hidden = false;
     const form = root.querySelector('form')!;
     const status = form.querySelector<HTMLElement>('[data-registration-status]')!;
+    const challengeStatus = form.querySelector<HTMLElement>('[data-challenge-status]')!;
     const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
     const documentInput = form.querySelector<HTMLInputElement>('input[name=document]')!;
     const nik = form.querySelector<HTMLInputElement>('input[name=nik]')!;
@@ -44,17 +45,17 @@ export async function initializeRegistrationPreview() {
       callback(value) {
         token = value;
         submit.disabled = busy || complete;
-        if (!busy && !complete) status.textContent = 'Formulir siap dikirim.';
+        if (!complete) challengeStatus.textContent = 'Verifikasi keamanan siap.';
       },
       'error-callback'() {
         token = '';
         submit.disabled = true;
-        if (!complete) status.textContent = 'Turnstile belum tersedia. Muat ulang halaman.';
+        if (!complete) challengeStatus.textContent = 'Turnstile belum tersedia. Muat ulang halaman.';
       },
       'expired-callback'() {
         token = '';
         submit.disabled = true;
-        if (!complete) status.textContent = 'Verifikasi kedaluwarsa. Selesaikan verifikasi lagi.';
+        if (!complete) challengeStatus.textContent = 'Verifikasi kedaluwarsa. Selesaikan verifikasi lagi.';
       },
     });
     form.addEventListener('submit', async event => {
@@ -63,14 +64,17 @@ export async function initializeRegistrationPreview() {
       busy = true;
       submit.disabled = true;
       status.textContent = 'Menyimpan pendaftaran…';
+      let requestSent = false;
       try {
         const data = new FormData(form);
         const file = documentInput.files?.[0];
         const bytes = file?.size === sample.length ? new Uint8Array(await file.arrayBuffer()) : null;
         if (!bytes || !bytes.every((byte, index) => byte === sample[index])) {
-          status.textContent = 'Gunakan dokumen yang disediakan di bagian Unggah KTP.';
+          status.textContent = 'Dokumen belum sesuai. Klik “Gunakan dokumen yang disediakan”, lalu kirim lagi.';
+          documentInput.focus();
           return;
         }
+        requestSent = true;
         const response = await fetch('/api/fespang/v1/registrations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -105,22 +109,30 @@ export async function initializeRegistrationPreview() {
             // The registration number stays available if QR rendering fails.
           }
         } else {
-          status.textContent = response.status === 409
-            ? 'NIK ini sudah terdaftar pada jalur tersebut.'
-            : 'Pendaftaran belum tersimpan. Periksa data dan coba lagi.';
+          const errors: Record<string, string> = {
+            'duplicate-registration': 'NIK ini sudah terdaftar pada jalur tersebut. Gunakan NIK pratinjau lain atau muat ulang formulir.',
+            'invalid-preview-data': 'Data pratinjau belum sesuai. Gunakan data yang disediakan, lalu periksa kembali isian formulir.',
+            'invalid-challenge': 'Verifikasi keamanan ditolak atau kedaluwarsa. Tunggu verifikasi siap, lalu kirim lagi.',
+            'verification-unavailable': 'Layanan verifikasi sedang tidak tersedia. Coba lagi setelah verifikasi siap.',
+            'storage-unavailable': 'Penyimpanan sedang tidak tersedia. Coba kirim ulang formulir ini setelah verifikasi siap.',
+          };
+          status.textContent = errors[result.error] ?? 'Pendaftaran belum tersimpan. Periksa data dan coba lagi.';
         }
       } catch {
         status.textContent = 'Layanan belum tersedia. Coba lagi.';
       } finally {
         busy = false;
-        if (!complete) {
+        if (!complete && requestSent) {
           token = '';
+          challengeStatus.textContent = 'Memuat ulang verifikasi keamanan…';
           turnstile.reset(widget);
+        } else if (!complete) {
+          submit.disabled = !token;
         }
       }
     });
   } catch {
-    const status = root.querySelector('[data-registration-status]');
+    const status = root.querySelector('[data-challenge-status]');
     if (status) status.textContent = 'Verifikasi belum tersedia. Muat ulang halaman.';
   }
 }
