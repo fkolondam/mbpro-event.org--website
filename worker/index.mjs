@@ -1,5 +1,5 @@
 import { registrationPath, saveRegistration, validatePreviewRegistration } from './registrations.mjs';
-import { exportParticipants } from './sheets.mjs';
+import { exportRegistrations } from './sheets.mjs';
 
 const previewHost = 'feature-fespang-registration-foundatio-mbpro-event-org--website.franky-11a.workers.dev';
 const configPath = '/api/fespang/v1/registration-preview/config';
@@ -75,7 +75,7 @@ export default {
         return json({ error: 'forbidden' }, 403);
       }
       try {
-        const result = await exportParticipants(env);
+        const result = await exportRegistrations(env);
         return json(result, result.failed ? 503 : 200);
       } catch {
         return json({ error: 'export-unavailable' }, 503);

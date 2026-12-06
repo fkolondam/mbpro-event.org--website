@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { validatePreviewRegistration, saveRegistration } from '../worker/registrations.mjs';
 import { sampleNames, sampleIdentity, sampleKtp } from '../worker/registration-fixture.mjs';
-import { exportParticipants, sheetRow, sheetTargets } from '../worker/sheets.mjs';
+import { exportRegistrations, sheetRow, sheetTargets } from '../worker/sheets.mjs';
 
 function fixture(kind = 'peserta', changes = {}) {
   return {
@@ -67,16 +67,17 @@ test('database enforces one participant and one tenant per identity, including r
   for (const column of ['participant_capacity', 'tenant_capacity', 'participant_fee_idr']) assert.equal(settings[column], null);
 });
 
-test('Sheets sends a one-way, idempotent participant snapshot to multiple destinations', async (t) => {
+test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations', async (t) => {
   const env = environment();
-  const targets = [{ spreadsheetId: 'sheet_id_one', sheet: 'Pendaftar' }, { spreadsheetId: 'sheet_id_two', sheet: 'Peserta' }];
+  const targets = [{ spreadsheetId: 'sheet_id_one', sheet: 'PESERTA' }, { spreadsheetId: 'sheet_id_one', sheet: 'TENNANT', kind: 'tenant' }];
   env.GOOGLE_SHEETS_TARGETS = JSON.stringify([...targets, targets[0]]);
   env.GOOGLE_SHEETS_CLIENT_EMAIL = 'service@example.invalid';
   const { privateKey } = await crypto.subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'],
   );
   env.GOOGLE_SHEETS_PRIVATE_KEY = Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey)).toString('base64');
-  assert.deepEqual(sheetTargets(env.GOOGLE_SHEETS_TARGETS), targets);
+  assert.deepEqual(sheetTargets(env.GOOGLE_SHEETS_TARGETS), targets.map(target => ({ kind: 'peserta', ...target })));
+  assert.throws(() => sheetTargets(JSON.stringify([targets[0], { ...targets[0], kind: 'tenant' }])));
   assert.throws(() => sheetTargets('[{"spreadsheetId":"https://example.org","sheet":"A"}]'));
   await saveRegistration(env, validatePreviewRegistration(fixture()));
   await saveRegistration(env, validatePreviewRegistration(fixture('tenant')));
@@ -85,15 +86,18 @@ test('Sheets sends a one-way, idempotent participant snapshot to multiple destin
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'local-test' });
     writes.push({ url, options });
-    return new Response(null, { status: rejectSecond && url.includes('sheet_id_two') ? 500 : 200 });
+    return new Response(null, { status: rejectSecond && url.includes('TENNANT') ? 500 : 200 });
   });
-  assert.deepEqual(await exportParticipants(env), { exported: 1, failed: 1 });
+  assert.deepEqual(await exportRegistrations(env), { exported: 1, failed: 1 });
   rejectSecond = false;
-  assert.deepEqual(await exportParticipants(env), { exported: 1, failed: 0 });
-  assert.deepEqual(await exportParticipants(env), { exported: 0, failed: 0 });
+  assert.deepEqual(await exportRegistrations(env), { exported: 1, failed: 0 });
+  assert.deepEqual(await exportRegistrations(env), { exported: 0, failed: 0 });
   assert.equal(writes.length, 3);
   assert.equal(writes[1].url, writes[2].url);
   assert.match(decodeURIComponent(writes[0].url), /!A2:F2\?valueInputOption=RAW$/);
+  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A3:M3/);
+  const tenantRow = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'tenant'").get();
+  assert.deepEqual(JSON.parse(writes[2].options.body).values, [sheetRow(tenantRow)]);
   const row = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'peserta'").get();
   assert.deepEqual(JSON.parse(writes[0].options.body).values, [sheetRow(row)]);
   assert.ok(writes.every(write => write.options.method === 'PUT' && !/fingerprint|ktp|nik|healthy/i.test(write.options.body)));

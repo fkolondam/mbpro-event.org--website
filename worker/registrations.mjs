@@ -1,5 +1,5 @@
 import { sampleIdentity, sampleNames, sampleKtp, boothNeeds } from './registration-fixture.mjs';
-import { exportParticipants } from './sheets.mjs';
+import { exportRegistrations } from './sheets.mjs';
 
 export const registrationPath = '/api/fespang/v1/registrations';
 const event = 'fespang-2026';
@@ -70,8 +70,8 @@ export async function saveRegistration(env, record, ctx) {
       return { duplicate: true };
     }
   }
-  if (record.kind === 'peserta' && env.GOOGLE_SHEETS_TARGETS && ctx) {
-    ctx.waitUntil(exportParticipants(env, id).catch(() => console.warn('Participant export pending retry')));
+  if (env.GOOGLE_SHEETS_TARGETS && ctx) {
+    ctx.waitUntil(exportRegistrations(env, id).catch(() => console.warn('Registration export pending retry')));
   }
   const settings = record.kind === 'peserta'
     ? await db.prepare('SELECT participant_fee_idr FROM registration_settings WHERE event = ?').bind(event).first()
