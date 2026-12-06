@@ -127,3 +127,14 @@ test('refinement 09E uses five dedicated artwork assets and preserves footer cor
  assert.match(css,/prize-r09e-stage\.webp/);assert.match(css,/prize-r09e-umroh\.webp/);
  assert.match(read(`${pageRoot}/index.astro`),/ornament-r09e-ribbon\.webp/);
 });
+test('refinement 09F uses the original brush, one ribbon and the shared Dodol photo treatment', () => {
+ const css = read(`${feature}/festival.css`);
+ assert.match(css, /07_ornamen_kuas_merah\.svg/);
+ assert.doesNotMatch(css, /url\(['"]?\.\/tagline-leaves\.svg/);
+ const home = read(`${pageRoot}/index.astro`);
+ assert.equal([...home.matchAll(/ornament-r09e-ribbon\.webp/g)].length, 1);
+ for (const file of [`${feature}/components/DodolFeature.astro`, `${pageRoot}/dodol-tenjo/index.astro`]) {
+  assert.match(read(file), /class="feature-photo dodol-feature-photo"/);
+  assert.match(read(file), /feature-r08-dodol\.webp/);
+ }
+});

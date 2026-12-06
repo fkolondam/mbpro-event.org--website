@@ -4,8 +4,14 @@ import { asset, festival } from '../event';
 <footer class="festival-footer">
   <div class="organizers"><div class="presenter"><span>Presented by</span><img src={asset('40_logo_mp_kucing_oranye.webp')} alt="MP Event Management" loading="lazy" /></div><div class="collaborator"><span>Collaborated with</span><img src={asset('39_logo_mb_production.webp')} alt="MB Production" loading="lazy" /></div></div>
   <div class="footer-details">
-    <strong>{festival.dateLabel}</strong><br />
-    {festival.venue}, {festival.city}<br />
+    <div class="footer-meta">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18" /></svg>
+      <strong>{festival.dateLabel}</strong>
+    </div>
+    <div class="footer-meta">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+      <span>{festival.venue}, {festival.city}</span>
+    </div>
     <small>Kontak penyelenggara: 08111151984 (Oktav)</small><br />
     <a href="/events/">Kembali ke MB Production</a>
   </div>

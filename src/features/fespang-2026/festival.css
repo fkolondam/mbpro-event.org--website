@@ -192,8 +192,8 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
 .hero-caption:after{transform:none}
 .hero-caption>span{color:#eee1bc;text-shadow:0 -1.2px 1px #061e15,0 1px 0 #9eb68188,1px 0 1px #061e1566}
 .tagline-art{isolation:isolate;filter:none}
-.tagline-art:before{content:"";position:absolute;z-index:-1;inset:-16% -22%;background:url('./tagline-leaves.svg') center/contain no-repeat;filter:sepia(1) saturate(.9) hue-rotate(350deg) brightness(.72);opacity:.9;pointer-events:none}
-.tagline-art>img{width:100%;height:auto;filter:drop-shadow(0 1px 1px #fff9eb)}
+.tagline-art:before{content:"";position:absolute;z-index:-1;inset:-25% -19%;background:url(/assets/fespang-2026/07_ornamen_kuas_merah.svg) center/contain no-repeat;pointer-events:none}
+.tagline-art>img{width:100%;height:auto;filter:brightness(0) invert(1) drop-shadow(0 1px 1px #3d130d)}
 .festival-footer{overflow:visible;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) minmax(0,1.05fr);gap:clamp(12px,2vw,28px)}
 .festival-footer .stadium{width:130%;max-width:429px;max-height:227.5px;margin-right:0;transform:translateX(7%);z-index:2}
 @media(min-width:901px){.festival-footer .stadium{position:absolute;bottom:0;right:0;width:29%;max-width:429px;max-height:227.5px;transform:none}.festival-footer{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);padding-right:32%;min-height:140px}}
@@ -254,7 +254,7 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
 .paper .editorial,.paper .journey,.paper .participation{isolation:isolate}
 .paper .editorial:before,.paper .journey:before,.paper .participation:before{height:clamp(24px,3vw,38px);background-size:clamp(100px,16vw,220px) auto}
 .paper .editorial:after,.paper .participation:after{content:"";position:absolute;inset:auto -5% -18px;z-index:-1;height:clamp(70px,12vw,150px);background:url(/assets/fespang-2026/elegant_green_and_gold_leaf_corner_flourish.webp) left bottom/auto 90% no-repeat;opacity:.32;pointer-events:none}
-.paper .feature:has(.dodol-photo-frame){background:radial-gradient(ellipse at 12% 50%,#fff9e6 0%,#f7eac7 45%,transparent 76%),linear-gradient(170deg,transparent,#fffdf4 22%,#fffdf4 75%,transparent);border-radius:50% 8% 40% 10% / 8% 4% 8% 4%}
+.paper .feature:has(.dodol-photo-frame){background:radial-gradient(ellipse at 12% 50%,#fff9e6 0%,#f7eac7 45%,transparent 76%),linear-gradient(170deg,transparent,#fffdf4 22%,#fffdf4 75%,transparent);border-radius:32px}
 .chapter-copy p{background:linear-gradient(90deg,#fffdf6f7 0%,#fffdf6e8 65%,transparent);max-width:62%}
 .journey-stop{box-shadow:0 3px 8px #8c69201a}
 .hero-caption:before,.hero-caption:after{background-size:contain}
@@ -298,7 +298,107 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
 .participant-entry .participation-scene{object-position:42% center}
 .tenant-entry .participation-scene{object-position:82% center}
 .paper .editorial:after,.paper .participation:after{display:none}
-.r09e-transition{width:100%;margin:clamp(16px,3vw,40px) auto 0;pointer-events:none}
-.r09e-transition img{width:100%;height:auto;display:block}
-.paper .r09e-transition + .editorial,.paper .r09e-transition + .journey,.paper .r09e-transition + .participation{margin-top:clamp(12px,2vw,26px)}
-@media(max-width:700px){.poster-pair .umroh strong{font-size:clamp(25px,7vw,48px)}.prize-stage .prize-grid{aspect-ratio:auto;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:auto;gap:14px 8px;padding:12% 9% 11%;background-size:100% 100%}.prize-stage .prize-grid figure:nth-child(-n+2){grid-column:span 3}.prize-stage .prize-grid figure:nth-child(-n+2) img{height:clamp(75px,24vw,150px)}.prize-stage .prize-grid figure:nth-child(n+3){grid-column:span 2}.prize-stage .prize-grid figure:nth-child(n+3) img{height:clamp(36px,12vw,70px)}.prize-stage .prize-grid figcaption{font-size:12px}.r09e-transition{margin-top:18px}}
+@media(max-width:700px){.poster-pair .umroh strong{font-size:clamp(25px,7vw,48px)}.prize-stage .prize-grid{aspect-ratio:auto;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:auto;gap:14px 8px;padding:12% 9% 11%;background-size:100% 100%}.prize-stage .prize-grid figure:nth-child(-n+2){grid-column:span 3}.prize-stage .prize-grid figure:nth-child(-n+2) img{height:clamp(75px,24vw,150px)}.prize-stage .prize-grid figure:nth-child(n+3){grid-column:span 2}.prize-stage .prize-grid figure:nth-child(n+3) img{height:clamp(36px,12vw,70px)}.prize-stage .prize-grid figcaption{font-size:12px}}
+
+/* R09F — selective ribbon, shared Dodol frame and in-flow stadium silhouette. */
+.hero .tagline { right: 3%; }
+.festival-transition {
+  width: min(68%, 640px);
+  margin: clamp(14px, 2vw, 24px) auto 0;
+}
+.festival-transition img { width: 100%; }
+.paper .festival-transition + .editorial { margin-top: clamp(12px, 2vw, 24px); }
+.paper .festival-transition + .editorial::before { display: none; }
+
+.dodol-photo-frame {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.dodol-feature-photo,
+.dodol-photo-frame .dodol-feature-photo {
+  border: 1px solid #b68028;
+  border-radius: clamp(18px, 3vw, 36px);
+  padding: 4px;
+  background: linear-gradient(135deg, #fff6da, #d7ad57, #fff5d5);
+  box-shadow: 0 5px 14px #6d4d1926;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.festival-footer {
+  --stadium-overhang: clamp(24px, 3.6vw, 46px);
+  background: none;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.23fr) minmax(0, 1.65fr);
+  padding: 0 0 0 4%;
+}
+.festival-footer::before {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: var(--stadium-overhang) 0 0;
+  height: auto;
+  background: #103e2b;
+  z-index: -1;
+}
+.festival-footer .organizers,
+.festival-footer .footer-details {
+  margin-top: var(--stadium-overhang);
+}
+.footer-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45em;
+}
+.footer-meta svg {
+  align-self: flex-start;
+  margin-top: 0.22em;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  fill: none;
+  stroke: #ebcb82;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.festival-footer .stadium-scene {
+  grid-column: 3;
+  grid-row: 1;
+  max-width: none;
+  align-self: start;
+  aspect-ratio: 1448 / 520;
+}
+/* The visible alpha bounds occupy y=322–810 in the 1448×1086 source. */
+.festival-footer .stadium-scene .stadium { transform: translateY(-28.5%); }
+
+@media (max-width: 900px) {
+  .festival-footer {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    padding: 0 4%;
+    text-align: left;
+  }
+  .festival-footer .organizers { grid-area: 1 / 1; }
+  .festival-footer .footer-details { grid-area: 2 / 1; margin-top: 0; }
+  .festival-footer .stadium-scene { grid-area: 1 / 2 / 3 / 3; }
+}
+@media (max-width: 700px) {
+  .hero .tagline { width: 19%; right: 5%; top: 61%; }
+}
+@media (max-width: 600px) {
+  .festival-footer {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 5%;
+    padding-bottom: 16px;
+    text-align: center;
+  }
+  .festival-footer .stadium-scene {
+    grid-area: 1 / 1;
+    width: min(100%, 380px);
+    justify-self: end;
+  }
+  .festival-footer .organizers { grid-area: 2 / 1; margin-top: 0; }
+  .festival-footer .footer-details { grid-area: 3 / 1; }
+  .footer-meta { justify-content: center; }
+}

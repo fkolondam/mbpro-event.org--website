@@ -36,3 +36,6 @@ Thirteen generated illustrations (eight journey, four editorial, one feature) re
 
 ### Refinement 09E — dedicated artwork and artistic finishing (candidate)
 Five independent optimized WebP assets: participant and tenant illustrations, transparent Umroh frame, prize stage, botanical ribbon. Preserve all approved prize images and labels, R08 scenes, R09D footer correction, registration state and official logos. Visual acceptance pending.
+
+### Refinement 09F — footer, transitions, Dodol frame and tagline
+The shared footer adds schedule and venue icons and reserves the stadium silhouette inside the grid. The green field starts below the roofline. A single botanical ribbon leads from prizes to the festival story. The Dodol photograph uses a symmetric gold-and-cream frame on the homepage and Dodol Tenjo page. The original red brush SVG sits behind the original tagline lettering.
