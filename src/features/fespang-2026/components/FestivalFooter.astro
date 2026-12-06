@@ -2,6 +2,19 @@
 import { asset, festival } from '../event';
 ---
 <footer class="festival-footer">
+  <svg width="0" height="0" class="footer-art-filters" aria-hidden="true">
+    <defs>
+      <filter id="mp-logo-outline">
+        <feMorphology in="SourceAlpha" operator="dilate" radius="1.25" result="expanded" />
+        <feFlood flood-color="#fff" result="white" />
+        <feComposite in="white" in2="expanded" operator="in" result="outline" />
+        <feMerge>
+          <feMergeNode in="outline" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+  </svg>
   <div class="organizers">
     <div class="presenter">
       <img src={asset('40_logo_mp_kucing_oranye.webp')} alt="MP Event Management" loading="lazy" />
