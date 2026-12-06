@@ -4,9 +4,14 @@
   "assets": {
     "directory": "./dist",
     "html_handling": "force-trailing-slash",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/fespang/v1/registration-preview/*"
+    ]
   },
   "workers_dev": true,
   "preview_urls": true,
-  "previews": {}
+  "previews": {},
+  "main": "./worker/index.mjs"
 }

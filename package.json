@@ -10,7 +10,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "node --test scripts/source.test.mjs",
+    "test": "node --test scripts/*.test.mjs",
     "verify:dist": "node scripts/verify-dist.mjs",
     "validate": "npm test && npm run build && npm run verify:dist"
   },

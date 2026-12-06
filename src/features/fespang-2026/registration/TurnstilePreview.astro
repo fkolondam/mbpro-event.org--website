@@ -1,0 +1,25 @@
+---
+interface Props { kind: 'peserta' | 'tenant' | 'brief'; }
+const { kind } = Astro.props;
+const labels = {
+  peserta: 'Peserta uji',
+  tenant: 'Tenant uji',
+  brief: 'Brief acara uji',
+};
+---
+<div data-turnstile-preview={kind}>
+  <template>
+    <form class="turnstile-preview-form">
+      <p><strong>Simulasi {labels[kind].toLowerCase()}</strong></p>
+      <p>Gunakan data contoh berikut untuk menguji verifikasi. Simulasi ini tidak membuat pendaftaran atau menyimpan data.</p>
+      <p><label>Data contoh <select required><option>{labels[kind]}</option></select></label></p>
+      <div data-turnstile-widget></div>
+      <p><button class={kind === 'brief' ? 'btn btn-gold' : 'action'} type="submit" disabled>Uji verifikasi</button></p>
+      <p role="status" data-turnstile-status>Memuat verifikasi…</p>
+    </form>
+  </template>
+</div>
+<script>
+  import { initializeTurnstilePreviews } from './turnstile-preview';
+  void initializeTurnstilePreviews();
+</script>

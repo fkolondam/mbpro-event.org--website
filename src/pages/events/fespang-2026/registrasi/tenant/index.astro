@@ -1,11 +1,13 @@
 ---
 import Subpage from "../../../../../features/fespang-2026/components/Subpage.astro";
+import TurnstilePreview from "../../../../../features/fespang-2026/registration/TurnstilePreview.astro";
 import { url } from "../../../../../features/fespang-2026/event";
 
 ---
 <Subpage title="Registrasi Tenant" description="Status registrasi tenant FESPANG." privatePage>
   <section class="prose">
     <div class="status-notice"><strong>Registrasi belum dibuka.</strong> Tanggal pembukaan menunggu pengumuman panitia.</div>
+    <TurnstilePreview kind="tenant" />
     <h2>Tenant UMKM</h2>
     <p>Kriteria usaha, biaya dan kapasitas booth menunggu pengumuman panitia.</p>
     <p><a class="action" href={url('tenant')}>Baca panduan tenant</a></p>

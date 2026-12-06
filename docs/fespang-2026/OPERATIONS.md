@@ -2,7 +2,13 @@
 
 ## Current status
 
-Inactive static route shells only. No backend, accounts, submission, auth session, email, database, QR issuance, payment, check-in or redemption is implemented. No real personal information or ticket is stored or rendered in this release. `registrationEnabled: false` in event.ts is a design/implementation gate, not an authorization mechanism. Never activate the forms until server-side functionality and acceptance pass. Do not implement fake localStorage accounts, random front-end ticket numbers, public service credentials or decorative QR placeholders as production functionality.
+Production registration remains closed. The Worker serves a Turnstile simulation for participant registration, tenant registration and the MB Production demo brief on the designated branch preview and local development. The simulation validates the challenge through Cloudflare Siteverify and stores nothing. Accounts, registration persistence, auth sessions, email, database, QR issuance, payment, check-in and redemption remain pending. No real personal information or ticket is stored or rendered in this release. `registrationEnabled: false` in event.ts is a design/implementation gate, not an authorization mechanism. Never activate the forms until server-side functionality and acceptance pass. Do not implement fake localStorage accounts, random front-end ticket numbers, public service credentials or decorative QR placeholders as production functionality.
+
+## Turnstile preview
+
+Use the stable branch preview URL for `feature/fespang-registration-foundation` or run the built site with Wrangler locally. The forms use Cloudflare's official test credentials in the simulation. Test credentials do not demonstrate a real anti-bot challenge. To test real challenge enforcement on preview, bind `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` as a pair, and authorize the stable preview hostname on that widget. Only the site key reaches the browser. The Worker checks both the hostname and the form action with real credentials. The production host and other preview hosts cannot access these simulation endpoints.
+
+After organizer sign-off, design and implement the registration data model and verified-email flow in an isolated environment. Use the same Siteverify contract with real credentials, hostname and action validation before accepting a production submission. Apply it to each new public form, including verification requests. Production registration also needs capacity enforcement, privacy notice, retention settings and the acceptance tests below.
 
 ## Pending organizer decisions
 
