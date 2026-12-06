@@ -1,12 +1,9 @@
 ---
 import { asset } from '../event';
 interface Props { title: string; description: string; icon: string; photo: string; tone?: string; }
-const { title, description, icon, photo, tone = 'green' } = Astro.props;
+const { title, description, icon, tone = 'green' } = Astro.props;
 ---
-<article class:list={['narrative', `tone-${tone}`]}>
-  <div class="photo" style={`--photo:url(${asset(photo)})`} aria-hidden="true"></div>
-  <div class="narrative-copy">
-    <h3><span class="badge"><img src={asset(icon)} alt="" /></span>{title}</h3>
-    <p>{description}</p>
-  </div>
+<article class:list={['narrative-chapter', `tone-${tone}`]}>
+  <span class="chapter-emblem" aria-hidden="true"><img src={asset(icon)} alt="" /></span>
+  <div><h3>{title}</h3><p>{description}</p></div>
 </article>

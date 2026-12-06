@@ -88,3 +88,9 @@ test('catalogue imports its styles and supports a single event without legacy ro
  assert.ok(!exists('src/assets/events/fespang-2025-finale.jpg'));
  assert.doesNotMatch(text,/\/events\/fespang-bogor-2025/);
 });
+
+
+test('alpha3 homepage composition excludes temporary proposal crops in shared visual components',()=>{
+ for(const name of ['JourneyCard','NarrativeCard','Participation','DodolFeature']) assert.doesNotMatch(read(`${feature}/components/${name}.astro`),/ref-(?:journey|dodol|gow|umkm)/);
+ assert.match(read(`${feature}/components/EventJourney.astro`),/<ol class="journey-trail">/);
+});
