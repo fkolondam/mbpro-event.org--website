@@ -1,0 +1,2 @@
+# Preserve exact calendar bytes (RFC 5545 CRLF) across checkouts.
+public/assets/fespang-2026/fespang-2026.ics -text
