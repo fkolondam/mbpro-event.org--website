@@ -22,8 +22,8 @@ export function validatePreviewRegistration(payload) {
         needs.some(need => !allowedNeeds.has(need))) return null;
     if (needs.includes('electricity') && (!Number.isInteger(watts) || watts < 1 || watts > 100000)) return null;
     details = {
-      businessName: 'Usaha Uji FESPANG', region: 'Kabupaten Bogor', productCategory: 'Pangan olahan',
-      productDescription: 'Produk contoh untuk pengujian', crewCount, needs: [...new Set(needs)],
+      businessName: 'Dapur Rasa Bogor', region: 'Kabupaten Bogor', productCategory: 'Pangan olahan',
+      productDescription: 'Olahan pangan lokal khas Bogor.', crewCount, needs: [...new Set(needs)],
       ...(needs.includes('electricity') ? { watts } : {}),
     };
   }

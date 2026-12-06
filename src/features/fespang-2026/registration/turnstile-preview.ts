@@ -2,7 +2,7 @@ interface Turnstile {
   render(element: HTMLElement, options: {
     sitekey: string;
     action: string;
-    size: 'flexible';
+    size: 'flexible' | 'compact';
     callback: (token: string) => void;
     'expired-callback': () => void;
     'error-callback': () => void;

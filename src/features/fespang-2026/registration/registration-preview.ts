@@ -38,12 +38,13 @@ export async function initializeRegistrationPreview() {
     let complete = false;
     form.addEventListener('submit', event => event.preventDefault());
     const turnstile = await loadTurnstile();
-    const widget = turnstile.render(form.querySelector<HTMLElement>('[data-challenge]')!, {
-      sitekey, action: kind, size: 'flexible',
+    const challenge = form.querySelector<HTMLElement>('[data-challenge]')!;
+    const widget = turnstile.render(challenge, {
+      sitekey, action: kind, size: challenge.clientWidth < 300 ? 'compact' : 'flexible',
       callback(value) {
         token = value;
         submit.disabled = busy || complete;
-        if (!busy && !complete) status.textContent = 'Verifikasi siap.';
+        if (!busy && !complete) status.textContent = 'Formulir siap dikirim.';
       },
       'error-callback'() {
         token = '';
@@ -61,13 +62,13 @@ export async function initializeRegistrationPreview() {
       if (busy || complete || !token || !form.reportValidity()) return;
       busy = true;
       submit.disabled = true;
-      status.textContent = 'Menyimpan pendaftaran uji…';
+      status.textContent = 'Menyimpan pendaftaran…';
       try {
         const data = new FormData(form);
         const file = documentInput.files?.[0];
         const bytes = file?.size === sample.length ? new Uint8Array(await file.arrayBuffer()) : null;
         if (!bytes || !bytes.every((byte, index) => byte === sample[index])) {
-          status.textContent = 'Pilih dokumen contoh dari tombol di atas.';
+          status.textContent = 'Gunakan dokumen yang disediakan di bagian Unggah KTP.';
           return;
         }
         const response = await fetch('/api/fespang/v1/registrations', {
@@ -83,7 +84,7 @@ export async function initializeRegistrationPreview() {
         const result = await response.json();
         if (response.ok && result.registrationNumber) {
           complete = true;
-          status.textContent = `Pendaftaran uji tersimpan. Nomor ${result.registrationNumber}. Status menunggu peninjauan.`;
+          status.textContent = `Pendaftaran tersimpan. Nomor ${result.registrationNumber}. Status menunggu peninjauan.`;
           const receipt = root.querySelector<HTMLElement>('[data-receipt]')!;
           receipt.querySelector('[data-number]')!.textContent = result.registrationNumber;
           const fee = receipt.querySelector('[data-fee]');
@@ -105,7 +106,7 @@ export async function initializeRegistrationPreview() {
           }
         } else {
           status.textContent = response.status === 409
-            ? 'NIK contoh ini sudah terdaftar pada jalur tersebut.'
+            ? 'NIK ini sudah terdaftar pada jalur tersebut.'
             : 'Pendaftaran belum tersimpan. Periksa data dan coba lagi.';
         }
       } catch {

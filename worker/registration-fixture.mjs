@@ -1,9 +1,9 @@
 // The preview accepts only this synthetic record and fixture document.
 export const sampleIdentity = {
-  email: 'uji@example.invalid',
+  email: 'kontak@example.invalid',
   whatsapp: '080000000000',
 };
-export const sampleNames = { peserta: 'Peserta Uji', tenant: 'PIC Tenant Uji' };
+export const sampleNames = { peserta: 'Nara Pratama', tenant: 'Ardi Santosa' };
 export const boothNeeds = [
   ['electricity', 'Listrik'],
   ['table', 'Meja'],
