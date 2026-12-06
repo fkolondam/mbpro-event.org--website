@@ -182,3 +182,20 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
 .festival-footer .stadium{position:static;grid-column:3;align-self:end;justify-self:end;width:100%;max-width:330px;max-height:175px;object-fit:contain;object-position:right bottom;margin-right:calc(-4vw + 0px)}
 @media(max-width:900px){.festival-footer{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 24px;padding:22px 4% 0}.festival-footer .organizers{padding-bottom:0}.footer-details{padding-bottom:0}.festival-footer .stadium{grid-column:2;width:85%;max-height:125px;margin-right:0}}
 @media(max-width:700px){.hero .identity,.subpage-top .identity{padding:3px 7%;gap:12px}.hero .identity>img,.subpage-top .identity>img{height:76%}.hero-caption:before,.hero-caption:after{width:30%;opacity:.82}.hero-caption>span{-webkit-text-stroke:.35px #123c29}.festival-footer{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:22px 5% 0;gap:18px 12px;min-height:0;text-align:center}.festival-footer .organizers{grid-column:1/-1;justify-self:center;width:min(100%,290px);padding:0}.footer-details{grid-column:1/-1;padding:0}.festival-footer .stadium{grid-column:2;width:100%;max-height:110px;margin:0}}
+
+/* Refinement 07 — optical center logo, mirrored flourishes, stadium overlap, brown botanical tagline. */
+.hero .identity,.subpage-top .identity{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr);gap:clamp(12px,3vw,40px);padding-block:3px}
+.hero .identity>a,.subpage-top .identity>a{position:relative;width:100%;height:100%;max-width:290px;overflow:visible}
+.hero .identity>a>img,.subpage-top .identity>a>img{height:100%;width:100%;max-width:none;transform:scale(1.28);transform-origin:center}
+.hero .identity>img,.subpage-top .identity>img{height:70%}
+.hero-caption:before,.hero-caption:after{width:clamp(105px,28.75%,337.5px);background-position:right center;transform:scaleX(-1);mask-image:linear-gradient(270deg,#000 0%,#000 53%,transparent 100%)}
+.hero-caption:after{transform:none}
+.hero-caption>span{color:#eee1bc;text-shadow:0 -1.2px 1px #061e15,0 1px 0 #9eb68188,1px 0 1px #061e1566}
+.tagline-art{isolation:isolate;filter:none}
+.tagline-art:before{content:"";position:absolute;z-index:-1;inset:-16% -22%;background:url('./tagline-leaves.svg') center/contain no-repeat;filter:sepia(1) saturate(.9) hue-rotate(350deg) brightness(.72);opacity:.9;pointer-events:none}
+.tagline-art>img{width:100%;height:auto;filter:drop-shadow(0 1px 1px #fff9eb)}
+.festival-footer{overflow:visible;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) minmax(0,1.05fr);gap:clamp(12px,2vw,28px)}
+.festival-footer .stadium{width:130%;max-width:429px;max-height:227.5px;margin-right:0;transform:translateX(7%);z-index:2}
+@media(min-width:901px){.festival-footer .stadium{position:absolute;bottom:0;right:0;width:29%;max-width:429px;max-height:227.5px;transform:none}.festival-footer{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);padding-right:32%;min-height:140px}}
+@media(max-width:900px){.festival-footer{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.festival-footer .stadium{grid-column:2;width:110.5%;max-height:162.5px;transform:none}}
+@media(max-width:700px){.hero .identity,.subpage-top .identity{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr);padding-inline:5%;gap:10px}.hero .identity>a>img,.subpage-top .identity>a>img{transform:scale(1.22)}.hero-caption:before,.hero-caption:after{width:37.5%;opacity:.82}.festival-footer .stadium{width:130%;max-height:143px;justify-self:end}.festival-footer .organizers,.footer-details{grid-column:1/-1}}

@@ -19,3 +19,6 @@ Shared identity component and consistent masthead heights; full-width rectangula
 
 ## Refinement 06
 Shared identity uses a centered 1:1.32:1 grid and taller center mark. Restore contained schedule ornaments with 23% width and delayed transparency fade; recessed lettering via dark upper edge and subtle lower highlight. Remove footer wave ornament and compact organizer/date/stadium layout, stadium anchored bottom right. Existing hero and button animation unchanged. Optical sizing and actual text appearance require browser QA.
+
+## Refinement 07
+Increase optical center logo scale and maintain shared header. Flip both schedule flourishes horizontally with 25% larger width; retain engraved lettering and shine. Increase stadium size target 30% with desktop absolute bottom-right placement and allow upper overflow. Add brown-toned decorative backdrop derived from the approved green leaves SVG; the exact requested brown original was not found in the repository. Original approved files unchanged. Browser optical QA remains open.
