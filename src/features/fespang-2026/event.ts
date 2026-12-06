@@ -18,5 +18,5 @@ export const navigation = [
   { label: 'Dodol Tenjo', href: url('dodol-tenjo') },
   { label: 'Acara', href: url('rangkaian-acara') },
   { label: 'Partisipasi', href: url('partisipasi') },
-  { label: 'Daftar', href: url('registrasi') },
+  { label: 'Info Registrasi', href: url('registrasi') },
 ];

@@ -2,8 +2,10 @@
 import RibbonHeading from './RibbonHeading.astro';
 import { asset, url } from '../event';
 import { prizes, programHighlights } from '../content';
+interface Props { showProgram?: boolean; }
+const { showProgram = true } = Astro.props;
 ---
-<div class="poster-pair"><div class="poster-pair-ornament" aria-hidden="true"></div>
+<div class:list={['poster-pair', { 'prizes-only': !showProgram }]}><div class="poster-pair-ornament" aria-hidden="true"></div>
   <section class="panel prizes">
     <RibbonHeading text="Hadiah Utama" />
     <div class="umroh">
@@ -11,11 +13,11 @@ import { prizes, programHighlights } from '../content';
       <strong>Umroh</strong>
     </div>
   </section>
-  <section class="panel programs"><p class="eyebrow program-kicker">Rayakan kebersamaan</p>
+  {showProgram && <section class="panel programs"><p class="eyebrow program-kicker">Rayakan kebersamaan</p>
     <RibbonHeading text="Rangkaian Acara" />
     {programHighlights.map(program => <div class="event-row"><img src={asset(program.icon)} alt="" loading="lazy" decoding="async" /><span>{program.title}{program.subtitle && <small>{program.subtitle}</small>}</span></div>)}
-    <a href={url('rangkaian-acara')} class="more">Lihat perjalanan festival ↓</a>
-  </section>
+    <a href={url('rangkaian-acara')} class="more">Lihat rangkaian acara →</a>
+  </section>}
   <section class="panel prize-stage" aria-label="Hadiah dan doorprize">
     <RibbonHeading text="Hadiah & Doorprize" />
     <div class="prize-grid">
