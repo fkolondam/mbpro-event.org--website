@@ -399,22 +399,6 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
 @media (max-width: 700px) {
   .hero .tagline { width: 19%; right: 5%; top: 61%; }
 }
-@media (max-width: 600px) {
-  .festival-footer {
-    grid-template-columns: minmax(0, 1fr);
-    padding-inline: 5%;
-    text-align: center;
-  }
-  .festival-footer .stadium-scene {
-    grid-area: 3 / 1;
-    width: min(100%, 380px);
-    justify-self: end;
-  }
-  .festival-footer .organizers { grid-area: 1 / 1; }
-  .festival-footer .footer-details { grid-area: 2 / 1; }
-  .footer-meta { justify-content: center; }
-}
-
 /* R10 — editorial layout shared by festival subpages. */
 .editorial-page {
   display: flow-root;
@@ -539,4 +523,56 @@ ol.festival-list li::marker { color: #8b201b; font-weight: 700; }
   display: inline-flex;
   align-items: center;
   min-height: 28px;
+}
+
+
+/* Keep the credit pair, contact details and stadium in one centered column on phones. */
+@media (max-width: 700px) {
+  .festival-footer {
+    --stadium-overhang: 0px;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: clamp(12px, 4vw, 22px);
+    padding: clamp(16px, 5vw, 28px) 5% 0;
+    text-align: center;
+  }
+  .festival-footer .organizers {
+    grid-area: 1 / 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 360px);
+    gap: 0;
+    padding: 0;
+  }
+  .festival-footer .organizers > div {
+    grid-template-rows: 64px auto;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .festival-footer .organizers .presenter img,
+  .festival-footer .organizers .collaborator img {
+    width: min(100%, 112px);
+    height: 64px;
+    object-fit: contain;
+  }
+  .festival-footer .organizers .presenter img {
+    /* Center the visible mark within the asymmetrically padded source file. */
+    transform: translateX(-12%);
+  }
+  .festival-footer .organizers span { font-size: 13px; }
+  .festival-footer .footer-details {
+    grid-area: 2 / 1;
+    width: 100%;
+    padding: 0;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .footer-meta { justify-content: center; }
+  .festival-footer .footer-details > a { min-height: 32px; }
+  .festival-footer .stadium-scene {
+    grid-area: 3 / 1;
+    width: min(100%, 420px);
+    justify-self: center;
+  }
 }
