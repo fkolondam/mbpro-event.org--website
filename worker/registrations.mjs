@@ -1,5 +1,6 @@
 import { sampleIdentity, sampleNames, sampleKtp, boothNeeds } from './registration-fixture.mjs';
 import { exportRegistrations } from './sheets.mjs';
+import { attachmentFilename, exportDocuments } from './drive.mjs';
 
 export const registrationPath = '/api/fespang/v1/registrations';
 const event = 'fespang-2026';
@@ -46,17 +47,20 @@ export async function saveRegistration(env, record, ctx) {
   const payload = JSON.stringify(record.details);
   const db = env.REGISTRATION_DB;
   const byIdentity = () => db.prepare(`
-    SELECT id, status, payload_json FROM registrations WHERE event = ? AND kind = ? AND nik_fingerprint = ?
+    SELECT id, status, payload_json, document_key FROM registrations WHERE event = ? AND kind = ? AND nik_fingerprint = ?
   `).bind(event, record.kind, hash).first();
   const sameSubmission = row => row.id === id && row.payload_json === payload;
   let row = await byIdentity();
   if (row && !sameSubmission(row)) return { duplicate: true };
+  let canCopyDocument = false;
   if (!row) {
     const byId = await db.prepare('SELECT nik_fingerprint FROM registrations WHERE id = ?').bind(id).first();
     if (byId && byId.nik_fingerprint !== hash) return { duplicate: true };
     await env.REGISTRATION_DOCUMENTS.put(documentKey,
       Uint8Array.from(atob(sampleKtp), char => char.charCodeAt(0)),
-      { httpMetadata: { contentType: 'image/png' } });
+      { httpMetadata: { contentType: 'image/png' },
+        customMetadata: { driveFilename: encodeURIComponent(attachmentFilename(record.name, record.nik)) } });
+    canCopyDocument = true;
     await db.prepare(`
       INSERT INTO registrations (event, kind, id, nik_fingerprint, full_name, email, whatsapp, payload_json, document_key, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review') ON CONFLICT DO NOTHING
@@ -69,6 +73,18 @@ export async function saveRegistration(env, record, ctx) {
       }
       return { duplicate: true };
     }
+  }
+  if (!canCopyDocument) {
+    const document = await env.REGISTRATION_DOCUMENTS.head(row.document_key);
+    canCopyDocument = Boolean(document?.customMetadata?.driveFilename);
+  }
+  if (canCopyDocument) {
+    await db.prepare(`
+      INSERT OR IGNORE INTO registration_drive_exports (registration_id) VALUES (?)
+    `).bind(id).run();
+  }
+  if (canCopyDocument && env.GOOGLE_DRIVE_REFRESH_TOKEN && ctx) {
+    ctx.waitUntil(exportDocuments(env, id).catch(() => console.warn('Registration document export pending retry')));
   }
   if (env.GOOGLE_SHEETS_TARGETS && ctx) {
     ctx.waitUntil(exportRegistrations(env, id).catch(() => console.warn('Registration export pending retry')));

@@ -1,11 +1,13 @@
 import { registrationPath, saveRegistration, validatePreviewRegistration } from './registrations.mjs';
 import { exportRegistrations } from './sheets.mjs';
+import { exportDocuments } from './drive.mjs';
 
 const previewHost = 'feature-fespang-registration-foundatio-mbpro-event-org--website.franky-11a.workers.dev';
 const configPath = '/api/fespang/v1/registration-preview/config';
 const verifyPath = '/api/fespang/v1/registration-preview/verify';
 const actions = new Set(['peserta', 'tenant', 'brief']);
 const exportPath = registrationPath + '/export';
+const driveExportPath = registrationPath + '/export/drive';
 const testSitekey = '1x00000000000000000000AA';
 const testSecret = '1x0000000000000000000000000000000AA';
 
@@ -53,7 +55,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const registration = url.pathname === registrationPath;
-    const exportRequest = url.pathname === exportPath;
+    const driveExportRequest = url.pathname === driveExportPath;
+    const exportRequest = url.pathname === exportPath || driveExportRequest;
     if (url.pathname !== configPath && url.pathname !== verifyPath && !registration && !exportRequest) {
       return env.ASSETS.fetch(request);
     }
@@ -75,7 +78,7 @@ export default {
         return json({ error: 'forbidden' }, 403);
       }
       try {
-        const result = await exportRegistrations(env);
+        const result = driveExportRequest ? await exportDocuments(env) : await exportRegistrations(env);
         return json(result, result.failed ? 503 : 200);
       } catch {
         return json({ error: 'export-unavailable' }, 503);
