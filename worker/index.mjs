@@ -76,10 +76,13 @@ export default {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ secret: keys.secret, response: token }),
-        signal: AbortSignal.timeout(7000),
+        signal: globalThis.AbortSignal?.timeout?.(7000),
         redirect: 'error',
       });
-      if (!response.ok) return json({ error: 'verification-unavailable' }, 503);
+      if (!response.ok) {
+        console.warn('Turnstile Siteverify HTTP status:', response.status);
+        return json({ error: 'verification-unavailable', upstreamStatus: response.status }, 503);
+      }
       const result = await response.json();
       // Cloudflare's official test credentials return a fixed hostname and omit action.
       if (result.success !== true ||
@@ -87,8 +90,10 @@ export default {
         return json({ error: 'invalid-challenge' }, 422);
       }
       return json({ verified: true, stored: false });
-    } catch {
-      return json({ error: 'verification-unavailable' }, 503);
+    } catch (error) {
+      const failure = error instanceof Error ? error.name : 'UnknownError';
+      console.warn('Turnstile Siteverify request failed:', failure);
+      return json({ error: 'verification-unavailable', failure }, 503);
     }
   },
 };
