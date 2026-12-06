@@ -1,7 +1,11 @@
+import { registrationPath, saveRegistration, validatePreviewRegistration } from './registrations.mjs';
+import { exportParticipants } from './sheets.mjs';
+
 const previewHost = 'feature-fespang-registration-foundatio-mbpro-event-org--website.franky-11a.workers.dev';
 const configPath = '/api/fespang/v1/registration-preview/config';
 const verifyPath = '/api/fespang/v1/registration-preview/verify';
 const actions = new Set(['peserta', 'tenant', 'brief']);
+const exportPath = registrationPath + '/export';
 const testSitekey = '1x00000000000000000000AA';
 const testSecret = '1x0000000000000000000000000000000AA';
 
@@ -46,9 +50,11 @@ async function readPayload(request) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname !== configPath && url.pathname !== verifyPath) {
+    const registration = url.pathname === registrationPath;
+    const exportRequest = url.pathname === exportPath;
+    if (url.pathname !== configPath && url.pathname !== verifyPath && !registration && !exportRequest) {
       return env.ASSETS.fetch(request);
     }
 
@@ -58,7 +64,23 @@ export default {
     if (request.method !== expectedMethod) {
       return json({ error: 'method-not-allowed' }, 405, { Allow: expectedMethod });
     }
-    if (url.pathname === configPath) return json({ sitekey: keys.sitekey });
+    const hasStorage = Boolean(env.REGISTRATION_DB && env.REGISTRATION_DOCUMENTS);
+    if (url.pathname === configPath) {
+      return json({ sitekey: keys.sitekey, ...(hasStorage ? { registration: true } : {}) });
+    }
+    if ((registration || exportRequest) && !hasStorage) return json({ error: 'storage-unavailable' }, 503);
+    if (exportRequest) {
+      const secret = env.REGISTRATION_EXPORT_KEY;
+      if (!secret || secret.length < 32 || request.headers.get('Authorization') !== `Bearer ${secret}`) {
+        return json({ error: 'forbidden' }, 403);
+      }
+      try {
+        const result = await exportParticipants(env);
+        return json(result, result.failed ? 503 : 200);
+      } catch {
+        return json({ error: 'export-unavailable' }, 503);
+      }
+    }
     if (request.headers.get('Origin') !== url.origin) return json({ error: 'invalid-origin' }, 403);
     if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
       return json({ error: 'invalid-content-type' }, 415);
@@ -66,7 +88,9 @@ export default {
 
     const payload = await readPayload(request);
     const token = payload?.token;
-    const action = payload?.action;
+    const record = registration ? validatePreviewRegistration(payload) : null;
+    if (registration && !record) return json({ error: 'invalid-preview-data' }, 400);
+    const action = record?.kind ?? payload?.action;
     if (typeof token !== 'string' || !token.trim() || token.length > 2048 || !actions.has(action)) {
       return json({ error: 'invalid-request' }, 400);
     }
@@ -90,11 +114,18 @@ export default {
           (!keys.test && (result.hostname !== url.hostname || result.action !== action))) {
         return json({ error: 'invalid-challenge' }, 422);
       }
-      return json({ verified: true, stored: false });
+      if (!registration) return json({ verified: true, stored: false });
     } catch (error) {
       const failure = error instanceof Error ? error.name : 'UnknownError';
       console.warn('Turnstile Siteverify request failed:', failure);
       return json({ error: 'verification-unavailable' }, 503);
+    }
+    try {
+      const result = await saveRegistration(env, record, ctx);
+      return result.duplicate ? json({ error: 'duplicate-registration' }, 409) : json(result, 201);
+    } catch {
+      console.warn('Registration write failed');
+      return json({ error: 'storage-unavailable' }, 503);
     }
   },
 };

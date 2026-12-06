@@ -2,7 +2,7 @@
 
 ## Current status
 
-Production registration remains closed. The Worker serves a Turnstile simulation for participant registration, tenant registration and the MB Production demo brief on the designated branch preview and local development. The simulation validates the challenge through Cloudflare Siteverify and stores nothing. Accounts, registration persistence, auth sessions, email, database, QR issuance, payment, check-in and redemption remain pending. No real personal information or ticket is stored or rendered in this release. `registrationEnabled: false` in event.ts is a design/implementation gate, not an authorization mechanism. Never activate the forms until server-side functionality and acceptance pass. Do not implement fake localStorage accounts, random front-end ticket numbers, public service credentials or decorative QR placeholders as production functionality.
+Production registration remains closed. The Worker serves a Turnstile simulation for participant registration, tenant registration and the MB Production demo brief on the designated branch preview and local development. The participant and tenant previews validate tokens through Cloudflare Siteverify and persist synthetic test records to isolated D1 and R2 resources. The corporate brief simulation validates the challenge without storing a record. Accounts, verified contact sessions, real registration, email, QR issuance, payment, check-in and redemption remain pending. No real personal information or ticket is stored or rendered in this release. `registrationEnabled: false` in event.ts is a design/implementation gate, not an authorization mechanism. Never activate the forms until server-side functionality and acceptance pass. Do not implement fake localStorage accounts, random front-end ticket numbers, public service credentials or decorative QR placeholders as production functionality.
 
 ## Turnstile preview
 
@@ -55,3 +55,17 @@ Database constraints and transaction isolation must protect against two staff me
 - Offline strategy: no unrestricted offline redemption across multiple devices. Prefer online checks, controlled manual fallback and auditable reconciliation when connectivity fails.
 
 These are design/acceptance requirements; no production readiness is implied. Select backend architecture in an ADR, implement test-first migrations, then enable routes under review. Keep public Astro art unchanged while integrating services.
+
+## Registration storage preview
+
+The participant and tenant forms use Worker endpoints, isolated Cloudflare D1 and a private R2 bucket. Only synthetic identities and the generated sample image are accepted on this branch preview and on localhost. The production host has no registration write route or storage bindings. To run locally, build Astro, apply migration `0001_registrations.sql` with Wrangler's `--local` and `--env registration-local` options, then run `wrangler dev --env registration-local`. Use `.dev.vars.registration-local` or an ignored `.env.registration-local` for local credentials.
+
+D1 is authoritative. The event and registration lane scope a unique HMAC fingerprint of the NIK. The preview fallback key is for synthetic data only. Production needs a stable secret and a separate database and R2 binding. Database defaults leave capacities and the participant fee unset. The submit flow persists a pending-review record and a private document, returns a registration number, and does not confirm a payment or issue a ticket. OTP delivery, staff review, real-document acceptance rules, payment, and QR check-in need separate activation and testing.
+
+### Google Sheets recipient setup
+
+Set `GOOGLE_SHEETS_TARGETS` to a JSON array of objects with `spreadsheetId` and `sheet`. Enable the Sheets API for a Google service account and share each named spreadsheet with that account as an editor. Create a dedicated worksheet tab for this environment, with row 1 labeled `Nomor pendaftaran, Waktu, Nama, Email, WhatsApp, Status awal`. Leave row coordinates and the tab intact. Filter views or reports can use a separate tab.
+
+Set `GOOGLE_SHEETS_CLIENT_EMAIL` and `GOOGLE_SHEETS_PRIVATE_KEY` in the isolated Worker secrets. The Worker only sends participant snapshots with raw cell values. NIK, document, and health data stay out of Sheets. The Worker never reads any spreadsheet cells and edits in Sheets are not imported to D1. Each destination has a separate delivery record. Same-record retries update the same row. Tenant IDs can leave gaps. Keep enough rows in each receiving tab for the largest registration sequence.
+
+When the export is configured, new participant writes schedule delivery in the background. Set a random `REGISTRATION_EXPORT_KEY` of at least 32 characters to enable the authenticated `POST /api/fespang/v1/registrations/export` replay endpoint. Send the key as a Bearer credential. It retries up to 20 pending participant rows per destination per call and can backfill a newly configured destination. The key is separate from Google credentials and must remain server-side.

@@ -1,0 +1,66 @@
+---
+import { boothNeeds, sampleIdentity, sampleNames } from '../../../../worker/registration-fixture.mjs';
+interface Props { kind: 'peserta' | 'tenant'; }
+const { kind } = Astro.props;
+---
+<section class="registration-preview" data-registration-preview={kind} hidden>
+  <h2>Uji pendaftaran {kind}</h2>
+  <p>Gunakan data dan dokumen contoh. Pendaftaran acara masih tutup.</p>
+  <template>
+    <form>
+      <fieldset>
+        <legend>{kind === 'peserta' ? 'Identitas peserta' : 'Identitas PIC tenant'}</legend>
+        <label>Nama sesuai KTP <input name="name" value={sampleNames[kind]} readonly /></label>
+        <label>NIK contoh <input name="nik" inputmode="numeric" maxlength="16" pattern="0{10}[0-9]{6}" required /></label>
+        <label>Email <input type="email" name="email" value={sampleIdentity.email} readonly /></label>
+        <label>WhatsApp <input type="tel" name="whatsapp" value={sampleIdentity.whatsapp} readonly /></label>
+        <label>Unggah KTP contoh <input name="document" type="file" accept="image/png" required /></label>
+        <button type="button" class="document-button" data-fixture>Buat dan pilih dokumen contoh</button>
+      </fieldset>
+      {kind === 'peserta' ? (
+        <label class="option"><input type="checkbox" name="healthy" required /> Saya dalam kondisi sehat untuk mengikuti kegiatan dan bersedia mengikuti arahan keselamatan panitia.</label>
+      ) : (
+        <>
+          <fieldset>
+            <legend>Data usaha</legend>
+            <label>Nama usaha <input name="businessName" value="Usaha Uji FESPANG" readonly /></label>
+            <label>Kota atau kabupaten <input name="region" value="Kabupaten Bogor" readonly /></label>
+            <label>Kategori produk <input name="productCategory" value="Pangan olahan" readonly /></label>
+            <label>Deskripsi produk <textarea name="productDescription" readonly>Produk contoh untuk pengujian</textarea></label>
+          </fieldset>
+          <fieldset>
+            <legend>Kru dan kebutuhan booth</legend>
+            <label>Jumlah kru (maks. 3, termasuk PIC jika bertugas) <input type="number" name="crewCount" min="0" max="3" value="0" required /></label>
+            {boothNeeds.map(([id, label]) => <label class="option"><input type="checkbox" name="needs" value={id} /> {label}</label>)}
+            <label data-power hidden>Estimasi daya (watt) <input type="number" name="watts" min="1" max="100000" /></label>
+          </fieldset>
+        </>
+      )}
+      <div data-challenge></div>
+      <button class="action" type="submit" disabled>Simpan pendaftaran uji</button>
+      <p role="status" data-registration-status>Memuat verifikasi…</p>
+    </form>
+  </template>
+</section>
+<style>
+  .registration-preview { margin-block: 24px; }
+  form, fieldset { display: grid; gap: 12px; }
+  fieldset { margin: 0; min-width: 0; border: 1px solid #b6802866; border-radius: 12px; padding: 14px; }
+  legend { font-weight: bold; color: #103e2b; }
+  label { display: grid; gap: 4px; }
+  input:not([type="checkbox"]), textarea {
+    font: inherit; width: 100%; min-width: 0; border: 1px solid #927039;
+    border-radius: 6px; padding: 8px; background: #fffdf6; color: #243229;
+  }
+  .option { display: flex; align-items: flex-start; gap: 8px; }
+  .option input { margin-top: 0.4em; }
+  [hidden] { display: none; }
+  button { justify-self: start; font: inherit; cursor: pointer; }
+  button:disabled { cursor: wait; opacity: 0.65; }
+  .document-button { border: 1px solid #927039; background: #fffdf6; border-radius: 8px; padding: 6px 10px; }
+  [data-registration-status] { overflow-wrap: anywhere; }
+</style>
+<script>
+  import { initializeRegistrationPreview } from './registration-preview';
+  void initializeRegistrationPreview();
+</script>

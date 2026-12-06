@@ -1,0 +1,107 @@
+import { sampleKtp } from '../../../../worker/registration-fixture.mjs';
+import { loadTurnstile } from './turnstile-preview';
+
+export async function initializeRegistrationPreview() {
+  const root = document.querySelector<HTMLElement>('[data-registration-preview]');
+  if (!root) return;
+  const kind = root.dataset.registrationPreview!;
+  try {
+    const config = await fetch('/api/fespang/v1/registration-preview/config');
+    if (!config.ok) return;
+    const { sitekey, registration } = await config.json();
+    if (registration !== true) return;
+    root.append(root.querySelector('template')!.content.cloneNode(true));
+    root.hidden = false;
+    const form = root.querySelector('form')!;
+    const status = form.querySelector<HTMLElement>('[data-registration-status]')!;
+    const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    const documentInput = form.querySelector<HTMLInputElement>('input[name=document]')!;
+    const nik = form.querySelector<HTMLInputElement>('input[name=nik]')!;
+    const sample = Uint8Array.from(atob(sampleKtp), c => c.charCodeAt(0));
+    nik.value = '0000000000' + String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+    let idempotencyKey = crypto.randomUUID();
+    nik.addEventListener('change', () => { idempotencyKey = crypto.randomUUID(); });
+    form.querySelector('[data-fixture]')!.addEventListener('click', () => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([sample], 'ktp-contoh.png', { type: 'image/png' }));
+      documentInput.files = transfer.files;
+    });
+    const powerLabel = form.querySelector<HTMLElement>('[data-power]');
+    const power = powerLabel?.querySelector('input');
+    const electricity = form.querySelector<HTMLInputElement>('input[value=electricity]');
+    electricity?.addEventListener('change', () => {
+      powerLabel!.hidden = !electricity.checked;
+      power!.required = electricity.checked;
+    });
+    let token = '';
+    let busy = false;
+    let complete = false;
+    form.addEventListener('submit', event => event.preventDefault());
+    const turnstile = await loadTurnstile();
+    const widget = turnstile.render(form.querySelector<HTMLElement>('[data-challenge]')!, {
+      sitekey, action: kind, size: 'flexible',
+      callback(value) {
+        token = value;
+        submit.disabled = busy || complete;
+        if (!busy && !complete) status.textContent = 'Verifikasi siap.';
+      },
+      'error-callback'() {
+        token = '';
+        submit.disabled = true;
+        if (!complete) status.textContent = 'Turnstile belum tersedia. Muat ulang halaman.';
+      },
+      'expired-callback'() {
+        token = '';
+        submit.disabled = true;
+        if (!complete) status.textContent = 'Verifikasi kedaluwarsa. Selesaikan verifikasi lagi.';
+      },
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (busy || complete || !token || !form.reportValidity()) return;
+      busy = true;
+      submit.disabled = true;
+      status.textContent = 'Menyimpan pendaftaran uji…';
+      try {
+        const data = new FormData(form);
+        const file = documentInput.files?.[0];
+        const bytes = file?.size === sample.length ? new Uint8Array(await file.arrayBuffer()) : null;
+        if (!bytes || !bytes.every((byte, index) => byte === sample[index])) {
+          status.textContent = 'Pilih dokumen contoh dari tombol di atas.';
+          return;
+        }
+        const response = await fetch('/api/fespang/v1/registrations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind, token, idempotencyKey, nik: data.get('nik'), name: data.get('name'),
+            email: data.get('email'), whatsapp: data.get('whatsapp'), document: sampleKtp,
+            healthy: data.has('healthy'), needs: data.getAll('needs'), crewCount: Number(data.get('crewCount')),
+            watts: Number(data.get('watts')),
+          }),
+        });
+        const result = await response.json();
+        if (response.ok && result.registrationNumber) {
+          complete = true;
+          status.textContent = `Pendaftaran uji tersimpan. Nomor ${result.registrationNumber}. Status menunggu peninjauan.`;
+          if (kind === 'peserta') status.append(' Pembayaran belum tersedia.');
+        } else {
+          status.textContent = response.status === 409
+            ? 'NIK contoh ini sudah terdaftar pada jalur tersebut.'
+            : 'Pendaftaran belum tersimpan. Periksa data dan coba lagi.';
+        }
+      } catch {
+        status.textContent = 'Layanan belum tersedia. Coba lagi.';
+      } finally {
+        busy = false;
+        if (!complete) {
+          token = '';
+          turnstile.reset(widget);
+        }
+      }
+    });
+  } catch {
+    const status = root.querySelector('[data-registration-status]');
+    if (status) status.textContent = 'Verifikasi belum tersedia. Muat ulang halaman.';
+  }
+}

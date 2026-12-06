@@ -15,7 +15,7 @@ declare global {
 
 const endpoint = '/api/fespang/v1/registration-preview';
 
-async function loadTurnstile(): Promise<Turnstile> {
+export async function loadTurnstile(): Promise<Turnstile> {
   if (window.turnstile) return window.turnstile;
   const script = document.createElement('script');
   script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
