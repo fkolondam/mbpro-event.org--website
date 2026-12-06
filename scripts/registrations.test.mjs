@@ -71,11 +71,9 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
   const env = environment();
   const targets = [{ spreadsheetId: 'sheet_id_one', sheet: 'PESERTA' }, { spreadsheetId: 'sheet_id_one', sheet: 'TENNANT', kind: 'tenant' }];
   env.GOOGLE_SHEETS_TARGETS = JSON.stringify([...targets, targets[0]]);
-  env.GOOGLE_SHEETS_CLIENT_EMAIL = 'service@example.invalid';
-  const { privateKey } = await crypto.subtle.generateKey(
-    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'],
-  );
-  env.GOOGLE_SHEETS_PRIVATE_KEY = Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey)).toString('base64');
+  env.GOOGLE_OAUTH_CLIENT_ID = 'local-client-id';
+  env.GOOGLE_OAUTH_CLIENT_SECRET = 'local-client-secret';
+  env.GOOGLE_OAUTH_REFRESH_TOKEN = 'local-refresh-token';
   assert.deepEqual(sheetTargets(env.GOOGLE_SHEETS_TARGETS), targets.map(target => ({ kind: 'peserta', ...target })));
   assert.throws(() => sheetTargets(JSON.stringify([targets[0], { ...targets[0], kind: 'tenant' }])));
   assert.throws(() => sheetTargets('[{"spreadsheetId":"https://example.org","sheet":"A"}]'));
@@ -83,11 +81,26 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
   await saveRegistration(env, validatePreviewRegistration(fixture('tenant')));
   const writes = [];
   let rejectSecond = true;
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'local-test' });
-    writes.push({ url, options });
-    return new Response(null, { status: rejectSecond && url.includes('TENNANT') ? 500 : 200 });
+  const requests = t.mock.method(globalThis, 'fetch', async request => {
+    if (request.url === 'https://oauth2.googleapis.com/token') {
+      assert.equal(request.method, 'POST');
+      assert.deepEqual(Object.fromEntries(new URLSearchParams(await request.text())), {
+        grant_type: 'refresh_token',
+        client_id: env.GOOGLE_OAUTH_CLIENT_ID,
+        client_secret: env.GOOGLE_OAUTH_CLIENT_SECRET,
+        refresh_token: env.GOOGLE_OAUTH_REFRESH_TOKEN,
+      });
+      return Response.json({ access_token: 'local-test' });
+    }
+    assert.equal(request.headers.get('Authorization'), 'Bearer local-test');
+    writes.push({ url: request.url, options: { method: request.method, body: await request.text() } });
+    return new Response(null, { status: rejectSecond && request.url.includes('TENNANT') ? 500 : 200 });
   });
+  const refreshToken = env.GOOGLE_OAUTH_REFRESH_TOKEN;
+  delete env.GOOGLE_OAUTH_REFRESH_TOKEN;
+  await assert.rejects(exportRegistrations(env), /Missing Google OAuth credentials/);
+  assert.equal(requests.mock.callCount(), 0);
+  env.GOOGLE_OAUTH_REFRESH_TOKEN = refreshToken;
   assert.deepEqual(await exportRegistrations(env), { exported: 1, failed: 1 });
   rejectSecond = false;
   assert.deepEqual(await exportRegistrations(env), { exported: 1, failed: 0 });

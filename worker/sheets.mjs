@@ -1,6 +1,4 @@
-const encoder = new TextEncoder();
-const sheetsScope = 'https://www.googleapis.com/auth/spreadsheets';
-const tokenEndpoint = 'https://oauth2.googleapis.com/token';
+import { googleAccessToken } from './google-oauth.mjs';
 
 export function sheetTargets(value) {
   if (!value) return [];
@@ -21,36 +19,6 @@ export function sheetTargets(value) {
   return [...unique.values()];
 }
 
-function base64url(bytes) {
-  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
-}
-
-async function googleToken(env) {
-  const { GOOGLE_SHEETS_CLIENT_EMAIL: email, GOOGLE_SHEETS_PRIVATE_KEY: pem } = env;
-  if (!email || !pem) throw new Error('Missing Sheets credentials');
-  const encoded = pem.replaceAll('\\n', '\n').replace(/-----[^-]+-----|\s/g, '');
-  const key = await crypto.subtle.importKey(
-    'pkcs8', Uint8Array.from(atob(encoded), char => char.charCodeAt(0)),
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'],
-  );
-  const now = Math.floor(Date.now() / 1000);
-  const claims = { iss: email, scope: sheetsScope, aud: tokenEndpoint, iat: now, exp: now + 300 };
-  const unsigned = [JSON.stringify({ alg: 'RS256', typ: 'JWT' }), JSON.stringify(claims)]
-    .map(part => base64url(encoder.encode(part))).join('.');
-  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(unsigned));
-  const response = await fetch(tokenEndpoint, {
-    method: 'POST',
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: `${unsigned}.${base64url(new Uint8Array(signature))}`,
-    }),
-  });
-  if (!response.ok) throw new Error('Google token exchange failed');
-  const { access_token: token } = await response.json();
-  if (typeof token !== 'string' || !token) throw new Error('Google returned no token');
-  return token;
-}
-
 export function sheetRow(registration) {
   const values = [registration.id, registration.created_at, registration.full_name,
     registration.email, registration.whatsapp, registration.status];
@@ -67,15 +35,17 @@ async function saveRow(target, registration, token) {
   const row = registration.seq + 1;
   const endColumn = target.kind === 'tenant' ? 'M' : 'F';
   const range = encodeURIComponent(`'${target.sheet}'!A${row}:${endColumn}${row}`);
-  const response = await fetch(
+  const request = new Request(
     `https://sheets.googleapis.com/v4/spreadsheets/${target.spreadsheetId}/values/${range}?valueInputOption=RAW`,
     {
       method: 'PUT',
+      redirect: 'manual',
+      signal: globalThis.AbortSignal?.timeout?.(10000),
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ values: [sheetRow(registration)] }),
     },
   );
-  if (!response.ok) throw new Error('Sheets write failed');
+  if (!(await fetch(request)).ok) throw new Error('Sheets write failed');
 }
 
 export async function exportRegistrations(env, registrationId) {
@@ -94,7 +64,7 @@ export async function exportRegistrations(env, registrationId) {
       ORDER BY r.seq LIMIT 20
     `).bind(destination, target.kind, registrationId ?? null, registrationId ?? null).all();
     if (!results.length) continue;
-    token ??= await googleToken(env);
+    token ??= await googleAccessToken(env);
     for (const registration of results) {
       try {
         await saveRow(target, registration, token);
