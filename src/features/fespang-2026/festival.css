@@ -414,3 +414,101 @@ footer .stadium{max-height:100%;object-fit:contain;object-position:bottom right}
   .festival-footer .footer-details { grid-area: 2 / 1; }
   .footer-meta { justify-content: center; }
 }
+
+/* R10 — editorial layout shared by festival subpages. */
+.editorial-page {
+  display: flow-root;
+  padding-block: clamp(28px, 5vw, 64px);
+}
+#main-content { scroll-margin-block-start: 12px; }
+.editorial-page .prose,
+.editorial-page > p {
+  width: min(100%, 72ch);
+  margin-inline: auto;
+}
+.editorial-page .prose { margin-block: clamp(20px, 3vw, 38px); }
+.editorial-page .prose:first-child { margin-block-start: 0; }
+.editorial-page .prose > :first-child { margin-block-start: 0; }
+.editorial-page .prose > :last-child { margin-block-end: 0; }
+.editorial-page .prose p { line-height: 1.55; }
+.editorial-page .feature {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  margin: clamp(20px, 4vw, 46px) auto;
+  gap: clamp(20px, 4vw, 54px);
+  padding: 0;
+}
+.editorial-page > .feature:first-child { margin-top: 0; }
+.editorial-page .feature h2 { margin-top: 0; }
+.editorial-page .feature-photo {
+  width: 100%;
+  max-height: none;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: 1px solid #b68028;
+  border-radius: clamp(18px, 3vw, 36px);
+  padding: 4px;
+  background: linear-gradient(135deg, #fff6da, #d7ad57, #fff5d5);
+  box-shadow: 0 5px 14px #6d4d1926;
+}
+.editorial-figure { margin: 0; min-width: 0; }
+.editorial-figure figcaption {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 15px;
+  color: #65533a;
+}
+.festival-quote {
+  width: min(100%, 72ch);
+  margin: 0 auto 24px;
+  padding: 14px clamp(14px, 3vw, 28px);
+  border-inline-start: 3px solid #b68028;
+  background: #fffdf6;
+  color: #103e2b;
+}
+.festival-quote p { margin: 0; font-size: clamp(24px, 3vw, 36px); font-style: italic; }
+.festival-quote cite { font-size: 15px; }
+.festival-list { padding-inline-start: 1.45em; }
+.festival-list li { padding-inline-start: 0.3em; margin-block: 5px; }
+ul.festival-list li::marker { content: "◆"; color: #8c5a16; font-size: 0.65em; }
+ol.festival-list li::marker { color: #8b201b; font-weight: 700; }
+.partner-list h3 { color: #103e2b; margin: 0; }
+.partner-list p { margin-block: 4px 14px; }
+.faq-list > section { padding-block: 14px; border-bottom: 1px solid #b6802840; }
+.faq-list > section:first-child { padding-top: 0; }
+.editorial-page .faq-list h2 { margin-top: 0; }
+.faq-list p { margin-block: 0; }
+.editorial-page .prizes-only {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 12px;
+}
+.editorial-page .prizes-only .prizes { width: min(100%, 570px); }
+.editorial-page .prizes-only .prize-stage { width: min(100%, 980px); }
+
+.festival-home .paper { padding-bottom: 0; }
+.festival-home .sponsor-composition {
+  background: #fffdf6;
+  box-shadow: 0 0 0 100vmax #fffdf6;
+  clip-path: inset(0 -100vmax);
+}
+.festival-home > .festival-footer { background: #fffdf6; }
+.festival-footer .organizers { align-items: stretch; }
+.festival-footer .organizers > div {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+}
+.festival-footer .organizers span { font-size: clamp(11px, 1.04vw, 15px); }
+.festival-footer .organizers .presenter img {
+  filter: drop-shadow(0 0 1px #fff0c4) drop-shadow(0 0 1px #fff0c4);
+}
+.footer-details small a { text-underline-offset: 2px; }
+
+@media (max-width: 900px) {
+  .festival-footer .organizers > div:last-child { border-right: 0; }
+}
+@media (max-width: 700px) {
+  .editorial-page .feature { grid-template-columns: minmax(0, 1fr); }
+  .editorial-page .record-feature .editorial-figure { grid-row: 1; }
+  .prize-stage .prize-grid { padding-bottom: 17%; }
+}

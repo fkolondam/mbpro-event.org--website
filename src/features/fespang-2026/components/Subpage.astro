@@ -3,18 +3,17 @@ import FestivalLayout from '../FestivalLayout.astro';
 import FestivalIdentity from './FestivalIdentity.astro';
 import FestivalNav from './FestivalNav.astro';
 import FestivalFooter from './FestivalFooter.astro';
-import { asset, festival } from '../event';
 interface Props { title: string; description: string; privatePage?: boolean; }
 const { title, description, privatePage = false } = Astro.props;
 ---
 <FestivalLayout title={`${title} | FESPANG 2026`} description={description} robots={privatePage ? 'noindex, nofollow' : 'index, follow'}>
-  <main class="canvas" id="main-content">
+  <main class="canvas">
     <header class="subpage-top">
       <FestivalIdentity />
       <FestivalNav />
       <h1>{title}</h1>
     </header>
-    <article class="editorial-page"><slot /></article>
+    <article class="editorial-page" id="main-content" tabindex="-1"><slot /></article>
     <FestivalFooter />
   </main>
 </FestivalLayout>
