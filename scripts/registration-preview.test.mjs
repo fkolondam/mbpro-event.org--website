@@ -50,8 +50,10 @@ test('all three forms validate with Cloudflare before indicating success', async
   const siteverify = t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
     assert.equal(options.method, 'POST');
-    assert.equal(options.body.get('response'), token);
-    assert.ok(options.body.get('secret'));
+    assert.equal(options.headers['Content-Type'], 'application/json');
+    const payload = JSON.parse(options.body);
+    assert.equal(payload.response, token);
+    assert.ok(payload.secret);
     return Response.json({ success: true, hostname: 'example.com' });
   });
   for (const action of ['peserta', 'tenant', 'brief']) {

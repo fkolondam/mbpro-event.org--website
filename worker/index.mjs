@@ -74,7 +74,8 @@ export default {
     try {
       const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
         method: 'POST',
-        body: new URLSearchParams({ secret: keys.secret, response: token }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret: keys.secret, response: token }),
         signal: AbortSignal.timeout(7000),
         redirect: 'error',
       });
