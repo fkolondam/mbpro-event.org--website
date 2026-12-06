@@ -1,4 +1,4 @@
-const previewHost = 'feature-fespang-registration-foundation-mbpro-event-org--website.franky-11a.workers.dev';
+const previewHost = 'feature-fespang-registration-foundatio-mbpro-event-org--website.franky-11a.workers.dev';
 const configPath = '/api/fespang/v1/registration-preview/config';
 const verifyPath = '/api/fespang/v1/registration-preview/verify';
 const actions = new Set(['peserta', 'tenant', 'brief']);

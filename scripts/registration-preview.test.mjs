@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker from '../worker/index.mjs';
 
-const preview = 'https://feature-fespang-registration-foundation-mbpro-event-org--website.franky-11a.workers.dev';
+const preview = 'https://feature-fespang-registration-foundatio-mbpro-event-org--website.franky-11a.workers.dev';
 const production = 'https://mbpro-event.org';
 const path = '/api/fespang/v1/registration-preview';
 const token = 'XXXX.DUMMY.TOKEN.XXXX';
