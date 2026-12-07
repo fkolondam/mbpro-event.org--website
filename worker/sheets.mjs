@@ -29,8 +29,7 @@ export function sheetRow(registration) {
   const proof = driveLink(registration.payment_file_id);
   const photos = [driveLink(registration.ktp_file_id), driveLink(registration.other_file_id)];
   const details = JSON.parse(registration.payload_json);
-  const initialStatus = registration.has_payment ? 'Menunggu verifikasi pembayaran'
-    : registration.has_session ? 'Menunggu pembayaran' : registration.status;
+  const initialStatus = registration.has_payment ? 'Pembayaran menunggu verifikasi' : 'Menunggu pembayaran';
   const account = registration.bank_account_holder ?? details.bankAccountHolder ?? '';
   if (registration.kind === 'tenant') {
     const electricity = electricityOptions.find(option => option.value === details.electricityNeed);
@@ -88,9 +87,9 @@ async function reserveRow(db, destination, registration, target, rows) {
   throw new Error('Unable to reserve a sheet row');
 }
 
-async function saveRow(target, registration, token, row) {
+async function saveRow(target, registration, token, row, currentCells) {
   const tenant = target.kind === 'tenant';
-  const columns = tenant ? ['A', 'O', 'R', 'S'] : ['A', 'I', 'L', 'M'];
+  const columns = tenant ? ['A', 'Q', 'R', 'S'] : ['A', 'K', 'L', 'M'];
   const values = sheetRow(registration);
   const write = async (first, last, cells) => {
     const range = encodeURIComponent(`'${target.sheet}'!${first}${row}:${last}${row}`);
@@ -110,7 +109,11 @@ async function saveRow(target, registration, token, row) {
     await write(tenant ? 'H' : 'F', tenant ? 'J' : 'H', values.slice(tenant ? 7 : 5, tenant ? 10 : 8));
     return;
   }
-  await write(columns[0], columns[1], values.slice(0, -2));
+  const firstReviewColumn = tenant ? 15 : 9;
+  // Sheets skips null cells, preserving any existing review or formula.
+  const defaults = [firstReviewColumn, firstReviewColumn + 1].map(index =>
+    currentCells[index] == null || currentCells[index] === '' ? 'Belum dicek' : null);
+  await write(columns[0], columns[1], [...values.slice(0, -2), ...defaults]);
   if (registration.has_payment || registration.ktp_file_id || registration.other_file_id) {
     await write(columns[2], columns[3], values.slice(-2));
   }
@@ -174,7 +177,7 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
             SELECT payment_exported FROM registration_sheet_exports WHERE registration_seq = ? AND destination = ?
           `).bind(registration.seq, destination).first();
           if (latest && (!registration.has_payment || latest.payment_exported)) continue;
-          await saveRow(target, { ...registration, already_written: Boolean(latest) }, token, row);
+          await saveRow(target, { ...registration, already_written: Boolean(latest) }, token, row, rows[row - 2] ?? []);
           const idIndex = target.kind === 'tenant' ? 14 : 8;
           rows[row - 2] ??= [];
           rows[row - 2][idIndex] = registration.id;

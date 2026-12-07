@@ -143,14 +143,14 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
   assert.deepEqual(await exportRegistrations(env), { exported: 0, failed: 0 });
   assert.equal(writes.length, 3);
   assert.equal(writes[1].url, writes[2].url);
-  assert.match(decodeURIComponent(writes[0].url), /!A2:I2\?valueInputOption=RAW$/);
-  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A3:O3/);
+  assert.match(decodeURIComponent(writes[0].url), /!A2:K2\?valueInputOption=RAW$/);
+  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A3:Q3/);
   const tenantRow = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'tenant'").get();
   assert.deepEqual(JSON.parse(writes[2].options.body).values, [[sheetRow(tenantRow)[0], 'Dapur Rasa Bogor',
     tenantRow.full_name, tenantRow.whatsapp, 'Kabupaten Bogor', 'Pangan olahan', 'Olahan pangan lokal khas Bogor.',
-    '', '', tenantRow.status, tenantRow.email, 2, 'Listrik', 500, tenantRow.id]]);
+    '', '', 'Menunggu pembayaran', tenantRow.email, 2, 'Listrik', 500, tenantRow.id, 'Belum dicek', 'Belum dicek']]);
   const row = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'peserta'").get();
-  assert.deepEqual(JSON.parse(writes[0].options.body).values, [sheetRow(row).slice(0, -2)]);
+  assert.deepEqual(JSON.parse(writes[0].options.body).values, [[...sheetRow(row).slice(0, -2), 'Belum dicek', 'Belum dicek']]);
   assert.ok(writes.every(write => write.options.method === 'PUT' && !/fingerprint|ktp|nik|healthy/i.test(write.options.body)));
 });
 
@@ -309,7 +309,7 @@ test('payment review sync requires a matching registration, finance confirmation
   assert.equal(mock.mock.callCount(), 6);
 });
 
-test('Sheets waits for all uploaded attachments and writes Drive links outside staff columns', async t => {
+test('Sheets waits for all uploaded attachments and writes Drive links and review defaults in their respective columns', async t => {
   const env = environment();
   const { registrationNumber } = await saveRegistration(env, validatePreviewRegistration(fixture()));
   env.GOOGLE_SHEETS_TARGETS = JSON.stringify([{ spreadsheetId: 'payments_sheet', sheet: 'PESERTA' }]);
@@ -332,7 +332,8 @@ test('Sheets waits for all uploaded attachments and writes Drive links outside s
   assert.deepEqual(writes, []);
   env.sqlite.prepare("UPDATE registration_drive_exports SET exported_at = 'done' WHERE attachment_type = 'other'").run();
   assert.deepEqual(await exportRegistrations(env), { exported: 1, failed: 0 });
-  assert.match(writes[0][0], /!A2:I2/);
+  assert.match(writes[0][0], /!A2:K2/);
+  assert.deepEqual(writes[0][1].slice(9), ['Belum dicek', 'Belum dicek']);
   assert.equal(writes[0][1][6], 'https://drive.google.com/file/d/payment_file_id/view');
   assert.match(writes[1][0], /!L2:M2/);
   assert.deepEqual(writes[1][1], ['https://drive.google.com/file/d/ktp_file_id/view', 'https://drive.google.com/file/d/other_file_id/view']);
@@ -436,6 +437,14 @@ test('four live-mode synthetic registrations reach the expected payment states w
     const open = () => worker.fetch(new Request(`${path}/session?kind=${kind}`, { headers: { Cookie: cookie } }), env);
     assert.equal((await (await open()).json()).status, 'awaiting_payment');
     assert.equal((await worker.fetch(new Request(`${path}/session?kind=${kind}`), env)).status, 404);
+    const sheet = kind === 'peserta' ? 'PESERTA' : 'TENNANT';
+    const row = index % 2 + 2;
+    const slot = column => `'${sheet}'!${column}${row}`;
+    const [statusColumn, paymentColumn, adminColumn] = kind === 'peserta' ? ['H', 'J', 'K'] : ['J', 'P', 'Q'];
+    assert.equal(cells.get(slot(statusColumn)), 'Menunggu pembayaran');
+    assert.equal(cells.get(slot(paymentColumn)), 'Belum dicek');
+    assert.equal(cells.get(slot(adminColumn)), 'Belum dicek');
+    if (index % 2 === 0) cells.set(slot(adminColumn), 'Disetujui');
     const proofTasks = [];
     const upload = () => worker.fetch(new Request(`${path}/payment?kind=${kind}`, {
       method: 'POST', headers: { Cookie: cookie, Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
@@ -451,9 +460,9 @@ test('four live-mode synthetic registrations reach the expected payment states w
     assert.equal(reopened.status, 'pending_payment_verification');
     assert.equal(reopened.transfer, undefined);
     assert.equal((await upload()).status, 200);
-    const sheet = kind === 'peserta' ? 'PESERTA' : 'TENNANT';
-    const row = index % 2 + 2;
-    const slot = column => `'${sheet}'!${column}${row}`;
+    assert.equal(cells.get(slot(statusColumn)), 'Pembayaran menunggu verifikasi');
+    assert.equal(cells.get(slot(paymentColumn)), 'Belum dicek');
+    assert.equal(cells.get(slot(adminColumn)), index % 2 === 0 ? 'Disetujui' : 'Belum dicek');
     assert.equal(cells.get(slot(kind === 'peserta' ? 'I' : 'O')), receipt.registrationNumber);
     for (const [column, type] of kind === 'peserta' ? [['G', 'payment'], ['L', 'ktp'], ['M', 'other']]
       : [['I', 'payment'], ['R', 'ktp'], ['S', 'other']]) {
@@ -509,6 +518,7 @@ test('a preview registration without payment exports its KTP link after Drive is
   assert.deepEqual(await exportRegistrations(env), { exported: 0, failed: 0 });
   env.sqlite.prepare("UPDATE registration_drive_exports SET drive_file_id = 'ktp_file_id', exported_at = 'done' WHERE registration_id = ?").run(registrationNumber);
   assert.deepEqual(await exportRegistrations(env), { exported: 1, failed: 0 });
+  assert.deepEqual(writes[0][1].slice(9), ['Belum dicek', 'Belum dicek']);
   assert.equal(writes[0][1][6], '');
   assert.match(writes[1][0], /!L2:M2/);
   assert.deepEqual(writes[1][1], ['https://drive.google.com/file/d/ktp_file_id/view', '']);
