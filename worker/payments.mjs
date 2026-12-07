@@ -90,33 +90,6 @@ async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn,
   return { paid };
 }
 
-export async function staffCanReadProof(request, env) {
-  const team = env.REGISTRATION_ACCESS_TEAM;
-  const audience = env.REGISTRATION_ACCESS_AUD;
-  const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  if (!audience || !/^[a-z0-9-]+$/.test(team ?? '') || !token || token.length > 8192) return false;
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return false;
-    const decode = part => Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-    const parse = part => JSON.parse(new TextDecoder().decode(decode(part)));
-    const [header, claims] = parts.slice(0, 2).map(parse);
-    const issuer = `https://${team}.cloudflareaccess.com`;
-    if (header.alg !== 'RS256' || claims.iss !== issuer || !Array.isArray(claims.aud) ||
-        !claims.aud.includes(audience) || !(claims.exp > Date.now() / 1000) || !claims.email) return false;
-    const response = await fetch(`${issuer}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(5000) });
-    if (!response.ok) return false;
-    const { keys } = await response.json();
-    const jwk = keys.find(key => key.kid === header.kid);
-    if (!jwk) return false;
-    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
-    return crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, decode(parts[2]),
-      new TextEncoder().encode(parts.slice(0, 2).join('.')));
-  } catch {
-    return false;
-  }
-}
-
 export async function paymentStatusTokenHash(token) {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));

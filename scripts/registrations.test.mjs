@@ -336,13 +336,19 @@ test('Sheets waits for all uploaded attachments and writes Drive links and revie
   assert.deepEqual(writes[1][1], ['https://drive.google.com/file/d/ktp_file_id/view', 'https://drive.google.com/file/d/other_file_id/view']);
 });
 
+test('payment proof is unavailable from the website even with an Access header', async () => {
+  const request = new Request('https://mbpro-event.org/api/fespang/v1/registrations/payment-proof/FSP-P-00001', {
+    headers: { 'Cf-Access-Jwt-Assertion': 'synthetic' },
+  });
+  assert.equal((await worker.fetch(request, {})).status, 404);
+});
+
 test('four live-mode synthetic registrations reach the expected payment states with Drive and Sheets links', async t => {
   const env = Object.assign(environment(), {
     REGISTRATION_LIVE: 'true', TURNSTILE_SITE_KEY: '0x-test-key', TURNSTILE_SECRET_KEY: '0x-test-secret',
     REGISTRATION_NIK_KEY: 'local-test-registration-key-long-enough',
     REGISTRATION_BANK: 'BCA', REGISTRATION_BANK_ACCOUNT: '9999999999', REGISTRATION_BANK_HOLDER: 'Perusahaan Uji',
     REGISTRATION_FEE_IDR: '1000', REGISTRATION_TENANT_FEE_IDR: '2000',
-    REGISTRATION_ACCESS_TEAM: 'synthetic', REGISTRATION_ACCESS_AUD: 'test-audience',
     REGISTRATION_NOTICE: 'Pemberitahuan sintetis', REGISTRATION_NOTICE_VERSION: 'test-v1',
     REGISTRATION_KTP_DELETE_AT: new Date(Date.now() + 86_400_000).toISOString(),
     GOOGLE_OAUTH_CLIENT_ID: 'test-client', GOOGLE_OAUTH_CLIENT_SECRET: 'test-secret',

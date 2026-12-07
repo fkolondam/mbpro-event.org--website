@@ -1,5 +1,5 @@
 import { createRegistrationSession, findRegistrationSession, publicRegistrationSession, saveSessionProof, sessionCookie } from './registration-sessions.mjs';
-import { paymentStatusTokenHash, staffCanReadProof, syncPaymentDecisions, transferDetails } from './payments.mjs';
+import { paymentStatusTokenHash, syncPaymentDecisions, transferDetails } from './payments.mjs';
 import { maxEncodedRegistrationFile } from './registration-limits.mjs';
 import { registrationPath, saveRegistration, validateLiveRegistration, validatePreviewRegistration } from './registrations.mjs';
 import { exportRegistrations } from './sheets.mjs';
@@ -36,7 +36,6 @@ function liveKeys(hostname, env) {
       !env.REGISTRATION_IMAGES || !env.REGISTRATION_NIK_KEY || env.REGISTRATION_NIK_KEY.length < 32 ||
       !transferDetails(env) || !transferDetails(env, 'tenant') ||
       !env.REGISTRATION_PAYMENT_REVIEW_SHEET || !env.REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET ||
-      !env.REGISTRATION_ACCESS_TEAM || !env.REGISTRATION_ACCESS_AUD ||
       !env.REGISTRATION_NOTICE || !env.REGISTRATION_NOTICE_VERSION ||
       !env.GOOGLE_OAUTH_CLIENT_ID || !env.GOOGLE_OAUTH_CLIENT_SECRET || !env.GOOGLE_OAUTH_REFRESH_TOKEN ||
       !env.GOOGLE_DRIVE_REFRESH_TOKEN || !env.GOOGLE_DRIVE_PESERTA_FOLDER_ID ||
@@ -115,17 +114,8 @@ export default {
       return payment ? json({ registrationNumber: payment.registration_id, status: payment.status })
         : json({ error: 'not-found' }, 404);
     }
-    const proofMatch = url.pathname.match(/^\/api\/fespang\/v1\/registrations\/payment-proof\/(FSP-[PT]-(?:\d{5}|[0-9A-F]{32}))$/);
-    if (proofMatch) {
-      if (url.hostname !== 'mbpro-event.org' || request.method !== 'GET' || !await staffCanReadProof(request, env)) {
-        return json({ error: 'forbidden' }, 403);
-      }
-      const proof = await env.REGISTRATION_DB.prepare('SELECT proof_key FROM registration_payments WHERE registration_id = ?')
-        .bind(proofMatch[1]).first();
-      const object = proof && await env.REGISTRATION_DOCUMENTS.get(proof.proof_key);
-      if (!object) return json({ error: 'not-found' }, 404);
-      return new Response(object.body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' } });
+    if (url.pathname.startsWith(registrationPath + '/payment-proof/')) {
+      return json({ error: 'not-found' }, 404);
     }
     const registration = url.pathname === registrationPath;
     const driveExportRequest = url.pathname === driveExportPath;
