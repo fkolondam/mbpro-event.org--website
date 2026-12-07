@@ -40,6 +40,22 @@ export async function initializeRegistrationPreview() {
     const paymentMessage = paymentForm.querySelector<HTMLElement>('[data-payment-message]')!;
     const proofSample = paymentForm.querySelector<HTMLButtonElement>('[data-payment-fixture]')!;
     const holder = paymentForm.querySelector<HTMLInputElement>('[name=bankAccountHolder]')!;
+    const transferAccount = receipt.querySelector<HTMLElement>('[data-transfer-account]')!;
+    const bankLogo = transferAccount.querySelector<HTMLImageElement>('[data-bank-logo]')!;
+    const bankNumber = transferAccount.querySelector<HTMLElement>('[data-bank-number]')!;
+    const copyStatus = transferAccount.querySelector<HTMLElement>('[data-copy-status]')!;
+    bankLogo.addEventListener('error', () => { bankLogo.hidden = true; });
+    transferAccount.querySelector('[data-copy-account]')!.addEventListener('click', async () => {
+      const digits = bankNumber.textContent?.replace(/\D/g, '') ?? '';
+      if (!digits) return;
+      try {
+        await navigator.clipboard.writeText(digits);
+        copyStatus.textContent = 'Nomor rekening disalin.';
+      } catch {
+        copyStatus.textContent = 'Pilih nomor rekening untuk menyalinnya secara manual.';
+      }
+    });
+
 
     function showSession(session: {
       registrationNumber: string; name: string; email: string; whatsapp: string; businessName?: string;
@@ -69,10 +85,22 @@ export async function initializeRegistrationPreview() {
           paid ? 'Pembayaran Anda sudah dikonfirmasi.' : 'Bukti pembayaran sudah diterima dan sedang menunggu pemeriksaan panitia.';
       }
       const transfer = session.transfer;
+      transferAccount.hidden = !awaiting || !transfer || Boolean(transfer.simulation);
+      copyStatus.textContent = '';
       if (awaiting && transfer) {
+        if (!transfer.simulation) {
+          const isBca = transfer.bank.toUpperCase() === 'BCA';
+          transferAccount.querySelector('[data-bank-name]')!.textContent = transfer.bank;
+          bankNumber.textContent = isBca
+            ? transfer.account.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1.$2.$3')
+            : transfer.account;
+          transferAccount.querySelector('[data-bank-holder]')!.textContent = transfer.holder;
+          bankLogo.hidden = !isBca;
+          if (isBca && !bankLogo.hasAttribute('src')) bankLogo.src = bankLogo.dataset.src!;
+        }
         receipt.querySelector('[data-transfer-details]')!.textContent = transfer.simulation
           ? 'Simulasi pembayaran. Gunakan file contoh tanpa melakukan transfer.'
-          : `Transfer ${currency.format(transfer.amount)} ke ${transfer.bank} ${transfer.account} atas nama ${transfer.holder}.`;
+          : `Transfer ${currency.format(transfer.amount)} ke rekening berikut.`;
         proofSample.hidden = !transfer.simulation;
         holder.readOnly = Boolean(transfer.simulation);
         if (transfer.simulation) holder.value = 'Rekening Uji FESPANG';
