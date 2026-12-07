@@ -115,7 +115,7 @@ export default {
       return payment ? json({ registrationNumber: payment.registration_id, status: payment.status })
         : json({ error: 'not-found' }, 404);
     }
-    const proofMatch = url.pathname.match(/^\/api\/fespang\/v1\/registrations\/payment-proof\/(FSP-[PT]-[0-9A-F]{32})$/);
+    const proofMatch = url.pathname.match(/^\/api\/fespang\/v1\/registrations\/payment-proof\/(FSP-[PT]-(?:\d{5}|[0-9A-F]{32}))$/);
     if (proofMatch) {
       if (url.hostname !== 'mbpro-event.org' || request.method !== 'GET' || !await staffCanReadProof(request, env)) {
         return json({ error: 'forbidden' }, 403);
@@ -217,6 +217,7 @@ export default {
       if (existing) return json(publicRegistrationSession(existing), 200);
       if (sessionToken) record.details.sessionOwnerHash = await paymentStatusTokenHash(sessionToken);
       const result = await saveRegistration(env, record, sessionToken ? null : ctx);
+      if (result.numbersExhausted) return json({ error: 'registration-numbers-exhausted' }, 503);
       if (result.duplicate) return json({ error: 'duplicate-registration' }, 409);
       if (!sessionToken) return json(result, 201);
       if (!await createRegistrationSession(env, result.registrationNumber, record.kind, sessionToken, !live)) {

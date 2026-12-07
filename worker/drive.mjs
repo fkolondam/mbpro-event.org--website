@@ -7,7 +7,7 @@ const validId = /^[\w-]{10,200}$/;
 const attachmentLabels = { ktp: '01-KTP', payment: '02-BUKTI-PEMBAYARAN', other: '03-DOK-LAIN' };
 
 export function attachmentFilename(id, name, type) {
-  if (!/^FSP-[PT]-[A-F0-9]{32}$/.test(id) || !Object.hasOwn(attachmentLabels, type)) {
+  if (!/^FSP-[PT]-(?:\d{5}|[A-F0-9]{32})$/.test(id) || !Object.hasOwn(attachmentLabels, type)) {
     throw new Error('Invalid attachment identity');
   }
   const safeName = name.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '_')

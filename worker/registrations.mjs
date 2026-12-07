@@ -86,23 +86,42 @@ async function fingerprint(nik, secret) {
 }
 
 export async function saveRegistration(env, record, ctx) {
-  const id = `FSP-${record.kind === 'peserta' ? 'P' : 'T'}-${record.idempotencyKey.replaceAll('-', '').toUpperCase()}`;
+  const legacyId = `FSP-${record.kind === 'peserta' ? 'P' : 'T'}-${record.idempotencyKey.replaceAll('-', '').toUpperCase()}`;
   // This built-in key is used solely with strictly synthetic preview identifiers.
   const hash = await fingerprint(record.nik, env.REGISTRATION_NIK_KEY ?? 'fespang-preview-only-synthetic-nik');
-  const documentKey = `${event}/${record.kind}/${id}-${hash}.png`;
   const payload = JSON.stringify(record.details);
   const db = env.REGISTRATION_DB;
   const byIdentity = () => db.prepare(`
     SELECT id, status, payload_json, document_key FROM registrations WHERE event = ? AND kind = ? AND nik_fingerprint = ?
   `).bind(event, record.kind, hash).first();
-  const sameSubmission = row => row.id === id && row.payload_json === payload;
   let row = await byIdentity();
+  let id = legacyId;
+  if (row?.id !== legacyId) {
+    if (!row) {
+      // This statement reserves and commits a number before any document writes.
+      // Reservations remain in D1 even if the registration fails later.
+      await db.prepare(`
+        INSERT INTO registration_number_reservations (kind, number, request_key, nik_fingerprint)
+        SELECT ?, candidate, ?, ?
+        FROM (SELECT COALESCE(MAX(number), 0) + 1 AS candidate
+              FROM registration_number_reservations WHERE kind = ?)
+        WHERE candidate <= 99999
+        ON CONFLICT(request_key) DO NOTHING
+      `).bind(record.kind, record.idempotencyKey, hash, record.kind).run();
+    }
+    const reserved = await db.prepare(`
+      SELECT kind, number, nik_fingerprint FROM registration_number_reservations WHERE request_key = ?
+    `).bind(record.idempotencyKey).first();
+    if (!reserved) return row ? { duplicate: true } : { numbersExhausted: true };
+    if (reserved.kind !== record.kind || reserved.nik_fingerprint !== hash) return { duplicate: true };
+    id = `FSP-${record.kind === 'peserta' ? 'P' : 'T'}-${String(reserved.number).padStart(5, '0')}`;
+  }
+  const sameSubmission = row => row.id === id && row.payload_json === payload;
   if (row && !sameSubmission(row)) return { duplicate: true };
+  const documentKey = `${event}/${record.kind}/${id}-${hash}.png`;
   const otherKey = `${event}/other/${id}-${hash}.png`;
   let canCopyDocument = false;
   if (!row) {
-    const byId = await db.prepare('SELECT nik_fingerprint FROM registrations WHERE id = ?').bind(id).first();
-    if (byId && byId.nik_fingerprint !== hash) return { duplicate: true };
     const document = record.documentBytes
       ? await watermarkIdentityDocument(env, record.documentBytes)
       : Uint8Array.from(atob(sampleKtp), char => char.charCodeAt(0));

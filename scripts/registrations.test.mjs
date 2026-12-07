@@ -27,6 +27,7 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0005_drive_attachments.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0006_sheet_rows.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0007_registration_sessions.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0008_registration_numbers.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
@@ -60,6 +61,22 @@ test('staging accepts synthetic documents and identities only, with lane-specifi
   assert.equal(validatePreviewRegistration(fixture('tenant', { crewCount: 4 })), null);
   assert.equal(validatePreviewRegistration(fixture('tenant', { watts: 0 })), null);
   assert.ok(validatePreviewRegistration(fixture('tenant')));
+});
+
+test('number reservations are atomic, independent by lane, and survive failed writes', async () => {
+  const env = environment();
+  const put = env.REGISTRATION_DOCUMENTS.put;
+  env.REGISTRATION_DOCUMENTS.put = async () => { throw new Error('storage unavailable'); };
+  await assert.rejects(saveRegistration(env, validatePreviewRegistration(fixture())), /storage unavailable/);
+  env.REGISTRATION_DOCUMENTS.put = put;
+  const results = await Promise.all([
+    saveRegistration(env, validatePreviewRegistration(fixture('peserta', { nik: '0000000000123457' }))),
+    saveRegistration(env, validatePreviewRegistration(fixture('peserta', { nik: '0000000000123458' }))),
+    saveRegistration(env, validatePreviewRegistration(fixture('tenant'))),
+  ]);
+  assert.deepEqual(results.map(result => result.registrationNumber).sort(), [
+    'FSP-P-00002', 'FSP-P-00003', 'FSP-T-00001',
+  ]);
 });
 
 test('database enforces one participant and one tenant per identity, including races and retries', async () => {
