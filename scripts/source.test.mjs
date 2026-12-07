@@ -139,14 +139,15 @@ test('refinement 09F uses the original brush, one ribbon and the shared Dodol ph
  }
 });
 
-test('R10 skips navigation and keeps registration information-only', () => {
+test('FESPANG skips navigation and loads registration forms at runtime', () => {
  const home = read(`${pageRoot}/index.astro`);
  const subpage = read(`${feature}/components/Subpage.astro`);
  assert.match(home, /<HeroArtwork \/>[\s\S]*id="main-content" tabindex="-1"/);
  assert.match(subpage, /<\/header>[\s\S]*id="main-content" tabindex="-1"/);
  for (const kind of ['peserta', 'tenant']) {
   const registration = read(`${pageRoot}/registrasi/${kind}/index.astro`);
-  assert.match(registration, /Registrasi belum dibuka/);
+  assert.match(registration, /data-registration-availability/);
+  assert.doesNotMatch(registration, /Registrasi belum dibuka/);
   assert.doesNotMatch(registration, /<(?:form|input|textarea|select)\b/);
  }
  assert.match(read(`${pageRoot}/hadiah/index.astro`), /showProgram=\{false\}/);

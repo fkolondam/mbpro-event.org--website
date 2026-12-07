@@ -16,6 +16,7 @@ function imageBase64(file: File) {
 export async function initializeRegistrationPreview() {
   const root = document.querySelector<HTMLElement>('[data-registration-preview]');
   if (!root) return;
+  const availability = root.parentElement?.querySelector<HTMLElement>('[data-registration-availability]');
   const kind = root.dataset.registrationPreview!;
   const api = '/api/fespang/v1/registrations';
   try {
@@ -25,9 +26,13 @@ export async function initializeRegistrationPreview() {
     ]);
     const { sitekey, registration, live, notice, noticeVersion, paymentSession } = config.ok ? await config.json() : {};
     if (!saved.ok && saved.status !== 404) throw new Error('Registration session unavailable');
-    if (registration !== true && !saved.ok) return;
+    if (registration !== true && !saved.ok) {
+      if (availability) availability.textContent = 'Formulir pendaftaran sedang tidak tersedia. Coba muat ulang halaman.';
+      return;
+    }
     root.append(root.querySelector('template')!.content.cloneNode(true));
     root.hidden = false;
+    availability?.remove();
     const form = root.querySelector('form')!;
     const status = form.querySelector<HTMLElement>('[data-registration-status]')!;
     const challengeStatus = form.querySelector<HTMLElement>('[data-challenge-status]')!;
@@ -63,7 +68,6 @@ export async function initializeRegistrationPreview() {
     }) {
       form.hidden = true;
       receipt.hidden = false;
-      root?.parentElement?.querySelector('.status-notice')?.remove();
       receipt.querySelector('[data-number]')!.textContent = session.registrationNumber;
       for (const field of ['name', 'email', 'whatsapp'] as const) {
         receipt.querySelector(`[data-summary-${field}]`)!.textContent = session[field];
@@ -157,7 +161,6 @@ export async function initializeRegistrationPreview() {
     nik.addEventListener('change', () => { idempotencyKey = crypto.randomUUID(); });
     if (live) {
       root.querySelector('.preview-note')?.remove();
-      root.parentElement?.querySelector('.status-notice')?.remove();
       form.querySelector('[data-fixture]')!.remove();
       form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[readonly]').forEach(field => {
         field.readOnly = false;
@@ -303,5 +306,6 @@ export async function initializeRegistrationPreview() {
   } catch {
     const status = root.querySelector('[data-challenge-status]');
     if (status) status.textContent = 'Verifikasi belum tersedia. Muat ulang halaman.';
+    if (availability?.isConnected) availability.textContent = 'Formulir pendaftaran gagal dimuat. Coba muat ulang halaman.';
   }
 }

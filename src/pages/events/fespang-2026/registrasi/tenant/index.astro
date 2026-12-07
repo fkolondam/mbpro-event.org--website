@@ -6,10 +6,10 @@ import { url } from "../../../../../features/fespang-2026/event";
 ---
 <Subpage title="Registrasi Tenant" description="Status registrasi tenant FESPANG." privatePage>
   <section class="prose">
-    <div class="status-notice"><strong>Registrasi belum dibuka.</strong> Tanggal pembukaan menunggu pengumuman panitia.</div>
+    <p class="status-notice" data-registration-availability role="status">Memuat formulir pendaftaran…</p>
+    <noscript><p>Aktifkan JavaScript untuk membuka formulir pendaftaran.</p></noscript>
     <RegistrationPreview kind="tenant" />
     <h2>Tenant UMKM</h2>
-    <p>Kriteria usaha, biaya dan kapasitas booth menunggu pengumuman panitia.</p>
     <p><a class="action" href={url('tenant')}>Baca panduan tenant</a></p>
     <p><a class="text-link" href={url('registrasi')}>Kembali ke pilihan registrasi</a></p>
   </section>
