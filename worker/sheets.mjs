@@ -1,3 +1,5 @@
+import { boothNeeds } from './registration-fixture.mjs';
+import { electricityOptions } from './registration-reference.mjs';
 import { googleAccessToken } from './google-oauth.mjs';
 
 export function sheetTargets(value) {
@@ -20,32 +22,47 @@ export function sheetTargets(value) {
 }
 
 export function sheetRow(registration) {
-  const values = [registration.id, registration.created_at, registration.full_name,
-    registration.email, registration.whatsapp, registration.status];
+  const driveLink = id => id ? `https://drive.google.com/file/d/${id}/view` : '';
+  const proof = driveLink(registration.payment_file_id);
+  const photos = [driveLink(registration.ktp_file_id), driveLink(registration.other_file_id)];
+  const details = JSON.parse(registration.payload_json);
+  const initialStatus = registration.has_payment ? 'Menunggu verifikasi pembayaran' : registration.status;
   if (registration.kind === 'tenant') {
-    const details = JSON.parse(registration.payload_json);
-    values.push(details.businessName, details.region, details.productCategory, details.productDescription,
-      details.crewCount, details.needs.join(', '), details.watts ?? '');
+    const electricity = electricityOptions.find(option => option.value === details.electricityNeed);
+    const needs = details.needs.map(need => need === 'electricity' && electricity
+      ? electricity.label : boothNeeds.find(([id]) => id === need)?.[1] ?? need);
+    return [registration.created_at, details.businessName, registration.full_name, registration.whatsapp,
+      details.region, details.productCategory, details.productDescription, details.bankAccountHolder ?? '',
+      proof, initialStatus, registration.email, details.crewCount, needs.join(', '), details.watts ?? '', registration.id, ...photos];
   }
-  return values;
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit',
+    minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(registration.created_at));
+  return [registration.created_at, time, registration.full_name, registration.email,
+    registration.whatsapp, details.bankAccountHolder ?? '', proof, initialStatus, registration.id, ...photos];
 }
 
 async function saveRow(target, registration, token) {
   // Reserve a dedicated tab per environment. Stable row addresses make retries idempotent.
   const row = registration.seq + 1;
-  const endColumn = target.kind === 'tenant' ? 'M' : 'F';
-  const range = encodeURIComponent(`'${target.sheet}'!A${row}:${endColumn}${row}`);
-  const request = new Request(
-    `https://sheets.googleapis.com/v4/spreadsheets/${target.spreadsheetId}/values/${range}?valueInputOption=RAW`,
-    {
-      method: 'PUT',
-      redirect: 'manual',
-      signal: globalThis.AbortSignal?.timeout?.(10000),
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ values: [sheetRow(registration)] }),
-    },
-  );
-  if (!(await fetch(request)).ok) throw new Error('Sheets write failed');
+  const tenant = target.kind === 'tenant';
+  const columns = tenant ? ['A', 'O', 'R', 'S'] : ['A', 'I', 'L', 'M'];
+  const values = sheetRow(registration);
+  const write = async (first, last, cells) => {
+    const range = encodeURIComponent(`'${target.sheet}'!${first}${row}:${last}${row}`);
+    const response = await fetch(new Request(
+      `https://sheets.googleapis.com/v4/spreadsheets/${target.spreadsheetId}/values/${range}?valueInputOption=RAW`,
+      {
+        method: 'PUT',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(10000),
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: [cells] }),
+      },
+    ));
+    if (!response.ok) throw new Error('Sheets write failed');
+  };
+  await write(columns[0], columns[1], values.slice(0, -2));
+  if (registration.has_payment) await write(columns[2], columns[3], values.slice(-2));
 }
 
 export async function exportRegistrations(env, registrationId) {
@@ -57,10 +74,25 @@ export async function exportRegistrations(env, registrationId) {
   for (const target of targets) {
     const destination = `${target.spreadsheetId}:${target.sheet}`;
     const { results } = await env.REGISTRATION_DB.prepare(`
-      SELECT r.seq, r.id, r.created_at, r.full_name, r.email, r.whatsapp, r.status, r.kind, r.payload_json
-      FROM registrations r LEFT JOIN registration_sheet_exports e
+      SELECT r.seq, r.id, r.created_at, r.full_name, r.email, r.whatsapp, r.status, r.kind, r.payload_json, p.registration_id IS NOT NULL AS has_payment,
+        ktp.drive_file_id AS ktp_file_id, proof.drive_file_id AS payment_file_id, other.drive_file_id AS other_file_id
+      FROM registrations r LEFT JOIN registration_payments p ON p.registration_id = r.id
+      LEFT JOIN registration_drive_exports ktp ON ktp.registration_id = r.id AND ktp.attachment_type = 'ktp'
+        AND ktp.exported_at IS NOT NULL AND ktp.deleted_at IS NULL
+      LEFT JOIN registration_drive_exports proof ON proof.registration_id = r.id AND proof.attachment_type = 'payment'
+        AND proof.exported_at IS NOT NULL AND proof.deleted_at IS NULL
+      LEFT JOIN registration_drive_exports other ON other.registration_id = r.id AND other.attachment_type = 'other'
+        AND other.exported_at IS NOT NULL AND other.deleted_at IS NULL
+      LEFT JOIN registration_sheet_exports e
         ON r.seq = e.registration_seq AND e.destination = ?
       WHERE r.kind = ? AND e.registration_seq IS NULL AND (? IS NULL OR r.id = ?)
+        AND (p.registration_id IS NULL OR (
+          ktp.drive_file_id IS NOT NULL AND proof.drive_file_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM registration_drive_exports pending
+            WHERE pending.registration_id = r.id AND pending.attachment_type = 'other'
+              AND pending.exported_at IS NULL
+          )
+        ))
       ORDER BY r.seq LIMIT 20
     `).bind(destination, target.kind, registrationId ?? null, registrationId ?? null).all();
     if (!results.length) continue;

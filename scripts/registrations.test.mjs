@@ -1,11 +1,14 @@
 import test from 'node:test';
+import worker from '../worker/index.mjs';
+import { syncPaymentDecisions } from '../worker/payments.mjs';
+import { maxRegistrationFileBytes } from '../worker/registration-limits.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { validatePreviewRegistration, saveRegistration } from '../worker/registrations.mjs';
+import { validateLiveRegistration, validatePreviewRegistration, saveRegistration } from '../worker/registrations.mjs';
 import { sampleNames, sampleIdentity, sampleKtp } from '../worker/registration-fixture.mjs';
 import { exportRegistrations, sheetRow, sheetTargets } from '../worker/sheets.mjs';
-import { attachmentFilename, exportDocuments } from '../worker/drive.mjs';
+import { attachmentFilename, exportDocuments, purgeExpiredDocuments } from '../worker/drive.mjs';
 
 function fixture(kind = 'peserta', changes = {}) {
   return {
@@ -19,6 +22,9 @@ function environment() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../migrations/0001_registrations.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0002_registration_drive.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0003_document_retention.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0004_registration_payments.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0005_drive_attachments.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
@@ -114,12 +120,14 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
   assert.deepEqual(await exportRegistrations(env), { exported: 0, failed: 0 });
   assert.equal(writes.length, 3);
   assert.equal(writes[1].url, writes[2].url);
-  assert.match(decodeURIComponent(writes[0].url), /!A2:F2\?valueInputOption=RAW$/);
-  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A3:M3/);
+  assert.match(decodeURIComponent(writes[0].url), /!A2:I2\?valueInputOption=RAW$/);
+  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A3:O3/);
   const tenantRow = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'tenant'").get();
-  assert.deepEqual(JSON.parse(writes[2].options.body).values, [sheetRow(tenantRow)]);
+  assert.deepEqual(JSON.parse(writes[2].options.body).values, [[tenantRow.created_at, 'Dapur Rasa Bogor',
+    tenantRow.full_name, tenantRow.whatsapp, 'Kabupaten Bogor', 'Pangan olahan', 'Olahan pangan lokal khas Bogor.',
+    '', '', tenantRow.status, tenantRow.email, 2, 'Listrik', 500, tenantRow.id]]);
   const row = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'peserta'").get();
-  assert.deepEqual(JSON.parse(writes[0].options.body).values, [sheetRow(row)]);
+  assert.deepEqual(JSON.parse(writes[0].options.body).values, [sheetRow(row).slice(0, -2)]);
   assert.ok(writes.every(write => write.options.method === 'PUT' && !/fingerprint|ktp|nik|healthy/i.test(write.options.body)));
 });
 
@@ -172,4 +180,253 @@ test('Drive copies private attachments to the correct folders, and reconciles a 
     assert.match(value.name, /_0000000000123456_KTP\.png$/);
   }
   assert.deepEqual(await exportDocuments(env), { exported: 0, failed: 0 });
+});
+
+test('a supplied identity image is never stored when watermarking fails', async () => {
+  const env = environment();
+  const record = {
+    ...validatePreviewRegistration(fixture('tenant')),
+    documentBytes: Uint8Array.from(atob(sampleKtp), c => c.charCodeAt(0)),
+  };
+  env.REGISTRATION_IMAGES = { info: async () => { throw new Error('Images unavailable'); } };
+
+  await assert.rejects(saveRegistration(env, record), /Images unavailable/);
+  assert.equal(env.files.size, 0);
+  assert.equal(env.sqlite.prepare('SELECT count(*) AS total FROM registrations').get().total, 0);
+});
+
+test('KTP retention blocks later exports and retries a failed Drive deletion', async (t) => {
+  const env = environment();
+  const first = await saveRegistration(env, validatePreviewRegistration(fixture()));
+  const second = await saveRegistration(env, validatePreviewRegistration(fixture('tenant')));
+  const cutoff = Date.now() - 10_000;
+  env.REGISTRATION_KTP_DELETE_AT = new Date(cutoff).toISOString();
+  env.GOOGLE_OAUTH_CLIENT_ID = 'client';
+  env.GOOGLE_OAUTH_CLIENT_SECRET = 'secret';
+  env.GOOGLE_DRIVE_REFRESH_TOKEN = 'refresh';
+  env.sqlite.prepare('UPDATE registration_drive_exports SET drive_file_id = ?, folder_id = ? WHERE registration_id = ?')
+    .run('synthetic_drive_file', 'synthetic_folder', first.registrationNumber);
+
+  let attempts = 0;
+  t.mock.method(globalThis, 'fetch', async request => {
+    if (request.url.startsWith('https://oauth2.googleapis.com/token')) return Response.json({ access_token: 'test' });
+    if (request.url.includes('/files/synthetic_folder?')) {
+      return Response.json({ mimeType: 'application/vnd.google-apps.folder', trashed: false });
+    }
+    assert.equal(request.method, 'DELETE');
+    assert.match(request.url, /\/files\/synthetic_drive_file\?/);
+    return new Response(null, { status: ++attempts === 1 ? 503 : 204 });
+  });
+
+  assert.deepEqual(await purgeExpiredDocuments(env, cutoff - 1), { deleted: 0, failed: 0 });
+  assert.equal(env.files.size, 2);
+  assert.deepEqual(await exportDocuments(env), { exported: 0, failed: 0 });
+  assert.deepEqual(await purgeExpiredDocuments(env, cutoff), { deleted: 1, failed: 1 });
+  assert.equal(env.files.size, 0);
+  const status = id => env.sqlite.prepare('SELECT deleted_at FROM registration_drive_exports WHERE registration_id = ?').get(id).deleted_at;
+  assert.equal(status(first.registrationNumber), null);
+  assert.ok(status(second.registrationNumber));
+  assert.deepEqual(await purgeExpiredDocuments(env, cutoff + 60_000), { deleted: 1, failed: 0 });
+  assert.ok(status(first.registrationNumber));
+  assert.deepEqual(await purgeExpiredDocuments(env, cutoff + 120_000), { deleted: 0, failed: 0 });
+  assert.equal(attempts, 2);
+});
+
+test('live registration requires the current privacy notice and accepts real tenant form fields', () => {
+  const payload = fixture('tenant', {
+    nik: '3201011010100001', privacy: true, noticeVersion: 'v1',
+    businessName: 'Usaha pengujian', bankAccountHolder: 'Nama Pengujian', region: 'Bogor', productCategory: 'Makanan', electricityNeed: '500-1000',
+    productDescription: 'Contoh olahan', email: 'test@example.invalid',
+  });
+  const result = validateLiveRegistration(payload, 'v1');
+  assert.ok(result.documentBytes instanceof Uint8Array);
+  assert.equal(result.details.businessName, 'Usaha pengujian');
+  assert.equal(result.details.noticeVersion, 'v1');
+  assert.equal(validateLiveRegistration(payload, 'v2'), null);
+  assert.equal(validateLiveRegistration({ ...payload, privacy: false }, 'v1'), null);
+  assert.equal(validateLiveRegistration({ ...payload, crewCount: 4 }, 'v1'), null);
+  assert.equal(validateLiveRegistration({ ...payload, watts: 499 }, 'v1'), null);
+  assert.equal(validateLiveRegistration({ ...payload, productCategory: 'Di luar referensi' }, 'v1'), null);
+});
+
+test('live upload accepts exactly 1 MiB and rejects the next byte', () => {
+  const payload = fixture('peserta', {
+    nik: '3201011010100001', privacy: true, noticeVersion: 'v1', bankAccountHolder: 'Nama Pengujian',
+  });
+  const document = size => Buffer.alloc(size).toString('base64');
+  assert.equal(validateLiveRegistration({ ...payload, document: document(maxRegistrationFileBytes) }, 'v1')
+    ?.documentBytes.length, maxRegistrationFileBytes);
+  assert.equal(validateLiveRegistration({ ...payload, document: document(maxRegistrationFileBytes + 1) }, 'v1'), null);
+});
+
+test('payment review sync requires a matching registration, finance confirmation and admin approval', async t => {
+  const env = environment();
+  const { registrationNumber } = await saveRegistration(env, validatePreviewRegistration(fixture()));
+  env.GOOGLE_SHEETS_TARGETS = JSON.stringify([{ spreadsheetId: 'payments_sheet', sheet: 'PESERTA' }]);
+  env.REGISTRATION_PAYMENT_REVIEW_SHEET = 'payments_sheet:PESERTA';
+  env.GOOGLE_OAUTH_CLIENT_ID = 'test-client';
+  env.GOOGLE_OAUTH_CLIENT_SECRET = 'test-secret';
+  env.GOOGLE_OAUTH_REFRESH_TOKEN = 'test-refresh';
+  env.sqlite.prepare("INSERT INTO registration_payments (registration_id, amount_idr, proof_key, status_token_hash) VALUES (?, 50000, 'proof', 'hash')").run(registrationNumber);
+  env.sqlite.prepare("INSERT INTO registration_sheet_exports (registration_seq, destination) VALUES (1, 'payments_sheet:PESERTA')").run();
+  let indicatedId = 'wrong-registration';
+  let admin = 'Disetujui';
+  const mock = t.mock.method(globalThis, 'fetch', async request => {
+    if (request.url.startsWith('https://oauth2.googleapis.com/token')) return Response.json({ access_token: 'test' });
+    assert.deepEqual(new URL(request.url).searchParams.getAll('ranges'), ["'PESERTA'!I2", "'PESERTA'!J2:K2"]);
+    return Response.json({ valueRanges: [{ values: [[indicatedId]] }, { values: [['Sudah Bayar', admin]] }] });
+  });
+  assert.deepEqual(await syncPaymentDecisions(env), { paid: 0 });
+  indicatedId = registrationNumber;
+  admin = 'Belum Dicek';
+  assert.deepEqual(await syncPaymentDecisions(env), { paid: 0 });
+  admin = 'Disetujui';
+  assert.deepEqual(await syncPaymentDecisions(env), { paid: 1 });
+  assert.deepEqual(await syncPaymentDecisions(env), { paid: 0 });
+  assert.equal(mock.mock.callCount(), 6);
+});
+
+test('Sheets waits for all uploaded attachments and writes Drive links outside staff columns', async t => {
+  const env = environment();
+  const { registrationNumber } = await saveRegistration(env, validatePreviewRegistration(fixture()));
+  env.GOOGLE_SHEETS_TARGETS = JSON.stringify([{ spreadsheetId: 'payments_sheet', sheet: 'PESERTA' }]);
+  env.GOOGLE_OAUTH_CLIENT_ID = 'test-client';
+  env.GOOGLE_OAUTH_CLIENT_SECRET = 'test-secret';
+  env.GOOGLE_OAUTH_REFRESH_TOKEN = 'test-refresh';
+  env.sqlite.prepare("INSERT INTO registration_payments (registration_id, amount_idr, proof_key, status_token_hash) VALUES (?, 50000, 'proof', 'hash')").run(registrationNumber);
+  env.sqlite.prepare("UPDATE registration_drive_exports SET drive_file_id = 'ktp_file_id', exported_at = 'done' WHERE registration_id = ?").run(registrationNumber);
+  const insert = env.sqlite.prepare('INSERT INTO registration_drive_exports (registration_id, attachment_type, object_key, drive_file_id, exported_at) VALUES (?, ?, ?, ?, ?)');
+  insert.run(registrationNumber, 'payment', 'proof', 'payment_file_id', 'done');
+  insert.run(registrationNumber, 'other', 'other', 'other_file_id', null);
+  const writes = [];
+  t.mock.method(globalThis, 'fetch', async request => {
+    if (request.url.startsWith('https://oauth2.googleapis.com/token')) return Response.json({ access_token: 'test' });
+    writes.push([decodeURIComponent(request.url), (await request.json()).values[0]]);
+    return new Response(null, { status: 200 });
+  });
+  assert.deepEqual(await exportRegistrations(env), { exported: 0, failed: 0 });
+  assert.deepEqual(writes, []);
+  env.sqlite.prepare("UPDATE registration_drive_exports SET exported_at = 'done' WHERE attachment_type = 'other'").run();
+  assert.deepEqual(await exportRegistrations(env), { exported: 1, failed: 0 });
+  assert.match(writes[0][0], /!A2:I2/);
+  assert.equal(writes[0][1][6], 'https://drive.google.com/file/d/payment_file_id/view');
+  assert.match(writes[1][0], /!L2:M2/);
+  assert.deepEqual(writes[1][1], ['https://drive.google.com/file/d/ktp_file_id/view', 'https://drive.google.com/file/d/other_file_id/view']);
+});
+
+test('four live-mode synthetic registrations reach the expected payment states with Drive and Sheets links', async t => {
+  const env = Object.assign(environment(), {
+    REGISTRATION_LIVE: 'true', TURNSTILE_SITE_KEY: '0x-test-key', TURNSTILE_SECRET_KEY: '0x-test-secret',
+    REGISTRATION_NIK_KEY: 'local-test-registration-key-long-enough',
+    REGISTRATION_BANK: 'BCA', REGISTRATION_BANK_ACCOUNT: '9999999999', REGISTRATION_BANK_HOLDER: 'Perusahaan Uji',
+    REGISTRATION_FEE_IDR: '1000', REGISTRATION_TENANT_FEE_IDR: '2000',
+    REGISTRATION_ACCESS_TEAM: 'synthetic', REGISTRATION_ACCESS_AUD: 'test-audience',
+    REGISTRATION_NOTICE: 'Pemberitahuan sintetis', REGISTRATION_NOTICE_VERSION: 'test-v1',
+    REGISTRATION_KTP_DELETE_AT: new Date(Date.now() + 86_400_000).toISOString(),
+    GOOGLE_OAUTH_CLIENT_ID: 'test-client', GOOGLE_OAUTH_CLIENT_SECRET: 'test-secret',
+    GOOGLE_OAUTH_REFRESH_TOKEN: 'sheets-refresh', GOOGLE_DRIVE_REFRESH_TOKEN: 'drive-refresh',
+    GOOGLE_DRIVE_PESERTA_FOLDER_ID: 'folder_peserta', GOOGLE_DRIVE_TENANT_FOLDER_ID: 'folder_tenant',
+    GOOGLE_SHEETS_TARGETS: JSON.stringify([
+      { spreadsheetId: 'integration_test', sheet: 'PESERTA' },
+      { spreadsheetId: 'integration_test', sheet: 'TENNANT', kind: 'tenant' },
+    ]),
+    REGISTRATION_PAYMENT_REVIEW_SHEET: 'integration_test:PESERTA',
+    REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET: 'integration_test:TENNANT',
+    ASSETS: { fetch: async () => new Response(Buffer.from(sampleKtp, 'base64')) },
+  });
+  let watermarks = 0;
+  const image = {
+    transform() { return image; },
+    draw() { watermarks++; return image; },
+    async output() {
+      return { response: () => new Response(Buffer.from(sampleKtp, 'base64'), { headers: { 'Content-Type': 'image/png' } }) };
+    },
+  };
+  env.REGISTRATION_IMAGES = { info: async () => ({ width: 1, height: 1 }), input: () => image };
+  let nextFile = 0;
+  const drive = new Map();
+  const cells = new Map();
+  t.mock.method(globalThis, 'fetch', async request => {
+    const url = new URL(request.url);
+    if (url.hostname === 'challenges.cloudflare.com') {
+      const { response } = await request.json();
+      return Response.json({ success: true, hostname: 'mbpro-event.org', action: response });
+    }
+    if (url.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 'local-token' });
+    if (url.pathname === '/drive/v3/files/generateIds') {
+      return Response.json({ ids: [`synthetic_file_${++nextFile}`] });
+    }
+    if (url.pathname.startsWith('/drive/v3/files/folder_')) {
+      if (url.pathname.endsWith('/permissions')) return Response.json({ permissions: [{ type: 'user' }] });
+      return Response.json({ mimeType: 'application/vnd.google-apps.folder', capabilities: { canAddChildren: true } });
+    }
+    if (url.pathname === '/upload/drive/v3/files') {
+      const metadata = JSON.parse((await request.text()).split('\r\n\r\n')[1].split('\r\n')[0]);
+      assert.ok(!drive.has(metadata.id));
+      drive.set(metadata.id, metadata);
+      return new Response(null, { status: 200 });
+    }
+    assert.equal(url.hostname, 'sheets.googleapis.com');
+    if (request.method === 'PUT') {
+      const range = decodeURIComponent(url.pathname.split('/values/')[1]);
+      const [, sheet, first, row] = range.match(/^'([^']+)'!([A-Z])(\d+):/);
+      const { values } = await request.json();
+      for (const [index, value] of values[0].entries()) {
+        cells.set(`'${sheet}'!${String.fromCharCode(first.charCodeAt(0) + index)}${row}`, value);
+      }
+      return new Response(null, { status: 200 });
+    }
+    return Response.json({ valueRanges: url.searchParams.getAll('ranges').map(range => ({
+      values: [range.split(':').map((part, index) => cells.get(index ? range.split('!')[0] + '!' + part : part))],
+    })) });
+  });
+
+  const submitted = [];
+  const path = 'https://mbpro-event.org/api/fespang/v1/registrations';
+  for (const [index, kind] of ['peserta', 'peserta', 'tenant', 'tenant'].entries()) {
+    const statusToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+    const payload = fixture(kind, {
+      nik: `990000000000000${index}`, token: kind, noticeVersion: 'test-v1', privacy: true, statusToken,
+      bankAccountHolder: 'Nama Uji', paymentProof: sampleKtp, otherDocument: sampleKtp,
+      businessName: 'UMKM Uji', region: 'Bogor', productCategory: 'Makanan',
+      electricityNeed: '500-1000', productDescription: 'Produk uji',
+    });
+    const tasks = [];
+    const response = await worker.fetch(new Request(path, {
+      method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }), env, { waitUntil: task => tasks.push(task) });
+    assert.equal(response.status, 201);
+    const receipt = await response.json();
+    assert.equal(receipt.status, 'pending_payment_verification');
+    await Promise.all(tasks);
+    const sheet = kind === 'peserta' ? 'PESERTA' : 'TENNANT';
+    const row = index + 2;
+    const slot = column => `'${sheet}'!${column}${row}`;
+    assert.equal(cells.get(slot(kind === 'peserta' ? 'I' : 'O')), receipt.registrationNumber);
+    for (const [column, type] of kind === 'peserta' ? [['G', 'payment'], ['L', 'ktp'], ['M', 'other']]
+      : [['I', 'payment'], ['R', 'ktp'], ['S', 'other']]) {
+      const link = cells.get(slot(column));
+      const fileId = link?.match(/\/d\/([^/]+)\/view$/)?.[1];
+      assert.equal(drive.get(fileId)?.appProperties.attachmentType, type);
+      assert.equal(drive.get(fileId)?.parents[0], `folder_${kind}`);
+    }
+    const paid = index % 2 === 0;
+    if (paid) {
+      cells.set(slot(kind === 'peserta' ? 'J' : 'P'), 'Sudah Bayar');
+      cells.set(slot(kind === 'peserta' ? 'K' : 'Q'), 'Disetujui');
+    }
+    submitted.push({ statusToken, expected: paid ? 'paid' : 'pending_payment_verification' });
+  }
+
+  await worker.scheduled({}, env);
+  for (const record of submitted) {
+    const response = await worker.fetch(new Request(path + '/payment-status', {
+      headers: { Authorization: `Bearer ${record.statusToken}` },
+    }), env);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).status, record.expected);
+  }
+  assert.equal(drive.size, 12);
+  assert.equal(watermarks, 4);
 });

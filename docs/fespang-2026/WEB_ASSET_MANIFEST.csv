@@ -103,3 +103,4 @@ web_path,sha256,source,review_status,notes
 /assets/fespang-2026/editorial-r08-pelestarian-640.webp,2c8f703c40e1001c4569dc86464880a6ca59ced45782a2a1294d38144d9e7a8a,editorial-r08-pelestarian.webp,derived,Responsive 640 px editorial artwork
 /assets/fespang-2026/editorial-r08-pemberdayaan-640.webp,56a6465d42cc668fdc22af274ce2960a3bc9ac1646d158f355106bc55d20c993,editorial-r08-pemberdayaan.webp,derived,Responsive 640 px editorial artwork
 /assets/fespang-2026/editorial-r08-perempuan-640.webp,372d50d6158dc9cbbfbfa4bef349f3fc6bf834764127ed320f1ce227770f13c9,editorial-r08-perempuan.webp,derived,Responsive 640 px editorial artwork
+/assets/fespang-2026/ktp-watermark.png,3ac607a42e2efd2dfce475f0a2af388ea4bff6e443f7b733734df259913c248d,worker/ktp-watermark.mjs,production-candidate,Diagonal registration watermark overlay

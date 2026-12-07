@@ -1,6 +1,8 @@
-import { registrationPath, saveRegistration, validatePreviewRegistration } from './registrations.mjs';
+import { paymentStatusTokenHash, staffCanReadProof, syncPaymentDecisions, transferDetails } from './payments.mjs';
+import { maxEncodedRegistrationFile } from './registration-limits.mjs';
+import { registrationPath, saveRegistration, validateLiveRegistration, validatePreviewRegistration } from './registrations.mjs';
 import { exportRegistrations } from './sheets.mjs';
-import { exportDocuments } from './drive.mjs';
+import { documentCutoff, exportDocuments, purgeExpiredDocuments } from './drive.mjs';
 
 const previewHost = 'feature-fespang-registration-foundatio-mbpro-event-org--website.franky-11a.workers.dev';
 const configPath = '/api/fespang/v1/registration-preview/config';
@@ -26,7 +28,22 @@ function previewKeys(hostname, env) {
   return { sitekey: testSitekey, secret: testSecret, test: true };
 }
 
-async function readPayload(request) {
+function liveKeys(hostname, env) {
+  if (hostname !== 'mbpro-event.org' || env.REGISTRATION_LIVE !== 'true') return null;
+  const { TURNSTILE_SITE_KEY: sitekey, TURNSTILE_SECRET_KEY: secret } = env;
+  if (!sitekey?.startsWith('0x') || !secret?.startsWith('0x') ||
+      !env.REGISTRATION_IMAGES || !env.REGISTRATION_NIK_KEY || env.REGISTRATION_NIK_KEY.length < 32 ||
+      !transferDetails(env) || !transferDetails(env, 'tenant') ||
+      !env.REGISTRATION_PAYMENT_REVIEW_SHEET || !env.REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET ||
+      !env.REGISTRATION_ACCESS_TEAM || !env.REGISTRATION_ACCESS_AUD ||
+      !env.REGISTRATION_NOTICE || !env.REGISTRATION_NOTICE_VERSION ||
+      !env.GOOGLE_OAUTH_CLIENT_ID || !env.GOOGLE_OAUTH_CLIENT_SECRET || !env.GOOGLE_OAUTH_REFRESH_TOKEN ||
+      !env.GOOGLE_DRIVE_REFRESH_TOKEN || !env.GOOGLE_DRIVE_PESERTA_FOLDER_ID ||
+      !env.GOOGLE_DRIVE_TENANT_FOLDER_ID || !env.GOOGLE_SHEETS_TARGETS || documentCutoff(env) === null) return null;
+  return { sitekey, secret };
+}
+
+async function readPayload(request, limit) {
   const reader = request.body?.getReader();
   if (!reader) return null;
   const decoder = new TextDecoder();
@@ -37,7 +54,7 @@ async function readPayload(request) {
       const { value: chunk, done } = await reader.read();
       if (done) break;
       size += chunk.byteLength;
-      if (size > 4096) {
+      if (size > limit) {
         await reader.cancel();
         return null;
       }
@@ -52,8 +69,41 @@ async function readPayload(request) {
 }
 
 export default {
+  async scheduled(_controller, env) {
+    if (env.REGISTRATION_PAYMENT_REVIEW_SHEET && env.REGISTRATION_LIVE === 'true') {
+      await exportDocuments(env).catch(() => console.warn('Drive attachment export pending retry'));
+      await exportRegistrations(env).catch(() => console.warn('Registration export pending retry'));
+      await syncPaymentDecisions(env).catch(() => console.warn('Payment review sync pending retry'));
+    }
+    const result = await purgeExpiredDocuments(env);
+    if (result.failed) console.warn('KTP retention cleanup has pending items');
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === registrationPath + '/payment-status') {
+      if (url.hostname !== 'mbpro-event.org' || request.method !== 'GET' || !env.REGISTRATION_DB) {
+        return json({ error: 'not-found' }, 404);
+      }
+      const hash = await paymentStatusTokenHash(request.headers.get('Authorization')?.replace(/^Bearer /, ''));
+      if (!hash) return json({ error: 'not-found' }, 404);
+      const payment = await env.REGISTRATION_DB.prepare('SELECT registration_id, status FROM registration_payments WHERE status_token_hash = ?')
+        .bind(hash).first();
+      return payment ? json({ registrationNumber: payment.registration_id, status: payment.status })
+        : json({ error: 'not-found' }, 404);
+    }
+    const proofMatch = url.pathname.match(/^\/api\/fespang\/v1\/registrations\/payment-proof\/(FSP-[PT]-[0-9A-F]{32})$/);
+    if (proofMatch) {
+      if (url.hostname !== 'mbpro-event.org' || request.method !== 'GET' || !await staffCanReadProof(request, env)) {
+        return json({ error: 'forbidden' }, 403);
+      }
+      const proof = await env.REGISTRATION_DB.prepare('SELECT proof_key FROM registration_payments WHERE registration_id = ?')
+        .bind(proofMatch[1]).first();
+      const object = proof && await env.REGISTRATION_DOCUMENTS.get(proof.proof_key);
+      if (!object) return json({ error: 'not-found' }, 404);
+      return new Response(object.body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' } });
+    }
     const registration = url.pathname === registrationPath;
     const driveExportRequest = url.pathname === driveExportPath;
     const exportRequest = url.pathname === exportPath || driveExportRequest;
@@ -61,7 +111,9 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
-    const keys = previewKeys(url.hostname, env);
+    const live = liveKeys(url.hostname, env);
+    const keys = live ?? previewKeys(url.hostname, env);
+    if (live && url.pathname === verifyPath) return json({ error: 'preview-unavailable' }, 404);
     if (!keys) return json({ error: 'preview-unavailable' }, 404);
     const expectedMethod = url.pathname === configPath ? 'GET' : 'POST';
     if (request.method !== expectedMethod) {
@@ -69,7 +121,9 @@ export default {
     }
     const hasStorage = Boolean(env.REGISTRATION_DB && env.REGISTRATION_DOCUMENTS);
     if (url.pathname === configPath) {
-      return json({ sitekey: keys.sitekey, ...(hasStorage ? { registration: true } : {}) });
+      const open = hasStorage && (!live || Date.now() < documentCutoff(env) - 120_000);
+      return json({ sitekey: keys.sitekey, ...(open ? { registration: true } : {}),
+        ...(live && open ? { live: true, transfers: { peserta: transferDetails(env), tenant: transferDetails(env, 'tenant') }, notice: env.REGISTRATION_NOTICE, noticeVersion: env.REGISTRATION_NOTICE_VERSION } : {}) });
     }
     if ((registration || exportRequest) && !hasStorage) return json({ error: 'storage-unavailable' }, 503);
     if (exportRequest) {
@@ -84,15 +138,26 @@ export default {
         return json({ error: 'export-unavailable' }, 503);
       }
     }
+    if (registration) {
+      const cutoff = documentCutoff(env);
+      if (cutoff !== null && Date.now() >= cutoff - 120_000) {
+        return json({ error: 'registration-closed' }, 409);
+      }
+    }
     if (request.headers.get('Origin') !== url.origin) return json({ error: 'invalid-origin' }, 403);
     if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
       return json({ error: 'invalid-content-type' }, 415);
     }
 
-    const payload = await readPayload(request);
+    const payload = await readPayload(request, live ? 3 * maxEncodedRegistrationFile + 8192 : 4096);
     const token = payload?.token;
-    const record = registration ? validatePreviewRegistration(payload) : null;
-    if (registration && !record) return json({ error: 'invalid-preview-data' }, 400);
+    const record = live
+      ? validateLiveRegistration(payload, env.REGISTRATION_NOTICE_VERSION)
+      : registration ? validatePreviewRegistration(payload) : null;
+    if (registration && !record) return json({ error: live ? 'invalid-registration-data' : 'invalid-preview-data' }, 400);
+    if (live && record && (!record.paymentBytes || !/^[a-f0-9]{64}$/.test(record.statusToken ?? ''))) {
+      return json({ error: 'invalid-payment-proof' }, 400);
+    }
     const action = record?.kind ?? payload?.action;
     if (typeof token !== 'string' || !token.trim() || token.length > 2048 || !actions.has(action)) {
       return json({ error: 'invalid-request' }, 400);

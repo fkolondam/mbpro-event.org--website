@@ -14,6 +14,18 @@
   },
   "workers_dev": true,
   "preview_urls": true,
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "images": { "binding": "REGISTRATION_IMAGES" },
+  "d1_databases": [{
+    "binding": "REGISTRATION_DB",
+    "database_name": "fespang-registration-production",
+    "database_id": "2346cb23-05c5-4ba8-998f-ab28804684f0",
+    "migrations_dir": "migrations"
+  }],
+  "r2_buckets": [{
+    "binding": "REGISTRATION_DOCUMENTS",
+    "bucket_name": "fespang-registration-production-private"
+  }],
   "previews": {
     "d1_databases": [
       {
