@@ -1,5 +1,3 @@
-import { boothNeeds } from './registration-fixture.mjs';
-import { electricityOptions } from './registration-reference.mjs';
 import { googleAccessToken } from './google-oauth.mjs';
 
 export function sheetTargets(value) {
@@ -32,30 +30,33 @@ export function sheetRow(registration) {
   const initialStatus = registration.has_payment ? 'Pembayaran menunggu verifikasi' : 'Menunggu pembayaran';
   const account = registration.bank_account_holder ?? details.bankAccountHolder ?? '';
   if (registration.kind === 'tenant') {
-    const electricity = electricityOptions.find(option => option.value === details.electricityNeed);
-    const needs = details.needs.map(need => need === 'electricity' && electricity
-      ? electricity.label : boothNeeds.find(([id]) => id === need)?.[1] ?? need);
     return [timestamp, details.businessName, registration.full_name, registration.whatsapp,
       details.region, details.productCategory, details.productDescription, account,
-      proof, initialStatus, registration.email, details.crewCount, needs.join(', '), details.watts ?? '', registration.id, ...photos];
+      proof, initialStatus, registration.email, registration.id, ...photos];
   }
   return [timestamp, time, registration.full_name, registration.email,
     registration.whatsapp, account, proof, initialStatus, registration.id, ...photos];
 }
 
 async function readRows(target, token) {
-  const last = target.kind === 'tenant' ? 'S' : 'M';
-  const range = encodeURIComponent(`'${target.sheet}'!A2:${last}`);
+  const tenant = target.kind === 'tenant';
+  const extent = tenant ? 'A1:P' : 'A2:M';
+  const range = encodeURIComponent(`'${target.sheet}'!${extent}`);
   const response = await fetch(new Request(
     `https://sheets.googleapis.com/v4/spreadsheets/${target.spreadsheetId}/values/${range}?valueRenderOption=FORMULA`,
     { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual', signal: AbortSignal.timeout(10000) },
   ));
   if (!response.ok) throw new Error('Unable to read occupied sheet rows');
-  return (await response.json()).values ?? [];
+  const rows = (await response.json()).values ?? [];
+  if (!tenant) return rows;
+  if (String(rows[0]?.[11] ?? '').trim().toLowerCase() !== 'nomor pendaftaran') {
+    throw new Error('TENNANT requires Nomor Pendaftaran in column L');
+  }
+  return rows.slice(1);
 }
 
 async function reserveRow(db, destination, registration, target, rows) {
-  const idIndex = target.kind === 'tenant' ? 14 : 8;
+  const idIndex = target.kind === 'tenant' ? 11 : 8;
   const findReservation = () => db.prepare(`
     SELECT sheet_row FROM registration_sheet_rows WHERE destination = ? AND registration_seq = ?
   `).bind(destination, registration.seq).first();
@@ -89,7 +90,7 @@ async function reserveRow(db, destination, registration, target, rows) {
 
 async function saveRow(target, registration, token, row, currentCells) {
   const tenant = target.kind === 'tenant';
-  const columns = tenant ? ['A', 'Q', 'R', 'S'] : ['A', 'K', 'L', 'M'];
+  const columns = tenant ? ['A', 'N', 'O', 'P'] : ['A', 'K', 'L', 'M'];
   const values = sheetRow(registration);
   const write = async (first, last, cells) => {
     const range = encodeURIComponent(`'${target.sheet}'!${first}${row}:${last}${row}`);
@@ -109,7 +110,7 @@ async function saveRow(target, registration, token, row, currentCells) {
     await write(tenant ? 'H' : 'F', tenant ? 'J' : 'H', values.slice(tenant ? 7 : 5, tenant ? 10 : 8));
     return;
   }
-  const firstReviewColumn = tenant ? 15 : 9;
+  const firstReviewColumn = tenant ? 12 : 9;
   // Sheets skips null cells, preserving any existing review or formula.
   const defaults = [firstReviewColumn, firstReviewColumn + 1].map(index =>
     currentCells[index] == null || currentCells[index] === '' ? 'Belum dicek' : null);
@@ -178,7 +179,7 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
           `).bind(registration.seq, destination).first();
           if (latest && (!registration.has_payment || latest.payment_exported)) continue;
           await saveRow(target, { ...registration, already_written: Boolean(latest) }, token, row, rows[row - 2] ?? []);
-          const idIndex = target.kind === 'tenant' ? 14 : 8;
+          const idIndex = target.kind === 'tenant' ? 11 : 8;
           rows[row - 2] ??= [];
           rows[row - 2][idIndex] = registration.id;
           await db.prepare(`

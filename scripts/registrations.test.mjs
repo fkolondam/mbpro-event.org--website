@@ -13,7 +13,7 @@ import { attachmentFilename, exportDocuments, purgeExpiredDocuments } from '../w
 function fixture(kind = 'peserta', changes = {}) {
   return {
     kind, idempotencyKey: crypto.randomUUID(), nik: '0000000000123456', name: sampleNames[kind],
-    ...sampleIdentity, document: sampleKtp, healthy: true, crewCount: 2, needs: ['electricity'], watts: 500,
+    ...sampleIdentity, document: sampleKtp, healthy: true,
     ...changes,
   };
 }
@@ -58,8 +58,6 @@ test('staging accepts synthetic documents and identities only, with lane-specifi
   assert.equal(validatePreviewRegistration(fixture('peserta', { healthy: false })), null);
   assert.equal(validatePreviewRegistration(fixture('peserta', { nik: '3201011010100001' })), null);
   assert.equal(validatePreviewRegistration(fixture('peserta', { document: 'other-image' })), null);
-  assert.equal(validatePreviewRegistration(fixture('tenant', { crewCount: 4 })), null);
-  assert.equal(validatePreviewRegistration(fixture('tenant', { watts: 0 })), null);
   assert.ok(validatePreviewRegistration(fixture('tenant')));
 });
 
@@ -126,7 +124,7 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
     }
     assert.equal(request.headers.get('Authorization'), 'Bearer local-test');
     if (request.method === 'GET') {
-      const values = request.url.includes('PESERTA') ? [] : [['Catatan yang sudah ada'], [], ['Baris lama']];
+      const values = request.url.includes('PESERTA') ? [] : [[...Array(11).fill(''), 'Nomor Pendaftaran'], ['Catatan yang sudah ada'], [], ['Baris lama']];
       return Response.json({ values });
     }
     writes.push({ url: request.url, options: { method: request.method, body: await request.text() } });
@@ -144,11 +142,11 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
   assert.equal(writes.length, 3);
   assert.equal(writes[1].url, writes[2].url);
   assert.match(decodeURIComponent(writes[0].url), /!A2:K2\?valueInputOption=RAW$/);
-  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A3:Q3/);
+  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A3:N3/);
   const tenantRow = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'tenant'").get();
   assert.deepEqual(JSON.parse(writes[2].options.body).values, [[sheetRow(tenantRow)[0], 'Dapur Rasa Bogor',
     tenantRow.full_name, tenantRow.whatsapp, 'Kabupaten Bogor', 'Pangan olahan', 'Olahan pangan lokal khas Bogor.',
-    '', '', 'Menunggu pembayaran', tenantRow.email, 2, 'Listrik', 500, tenantRow.id, 'Belum dicek', 'Belum dicek']]);
+    '', '', 'Menunggu pembayaran', tenantRow.email, tenantRow.id, 'Belum dicek', 'Belum dicek']]);
   const row = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'peserta'").get();
   assert.deepEqual(JSON.parse(writes[0].options.body).values, [[...sheetRow(row).slice(0, -2), 'Belum dicek', 'Belum dicek']]);
   assert.ok(writes.every(write => write.options.method === 'PUT' && !/fingerprint|ktp|nik|healthy/i.test(write.options.body)));
@@ -258,7 +256,7 @@ test('KTP retention blocks later exports and retries a failed Drive deletion', a
 test('live registration requires the current privacy notice and accepts real tenant form fields', () => {
   const payload = fixture('tenant', {
     nik: '3201011010100001', privacy: true, noticeVersion: 'v1',
-    businessName: 'Usaha pengujian', bankAccountHolder: 'Nama Pengujian', region: 'Bogor', productCategory: 'Makanan', electricityNeed: '500-1000',
+    businessName: 'Usaha pengujian', bankAccountHolder: 'Nama Pengujian', region: 'Bogor', productCategory: 'Makanan',
     productDescription: 'Contoh olahan', email: 'test@example.invalid',
   });
   const result = validateLiveRegistration(payload, 'v1');
@@ -267,8 +265,7 @@ test('live registration requires the current privacy notice and accepts real ten
   assert.equal(result.details.noticeVersion, 'v1');
   assert.equal(validateLiveRegistration(payload, 'v2'), null);
   assert.equal(validateLiveRegistration({ ...payload, privacy: false }, 'v1'), null);
-  assert.equal(validateLiveRegistration({ ...payload, crewCount: 4 }, 'v1'), null);
-  assert.equal(validateLiveRegistration({ ...payload, watts: 499 }, 'v1'), null);
+  assert.deepEqual(validateLiveRegistration({ ...payload, crewCount: 4, needs: ['electricity'], watts: 499 }, 'v1').details, result.details);
   assert.equal(validateLiveRegistration({ ...payload, productCategory: 'Di luar referensi' }, 'v1'), null);
 });
 
@@ -402,9 +399,10 @@ test('four live-mode synthetic registrations reach the expected payment states w
       return new Response(null, { status: 200 });
     }
     if (url.pathname.includes('/values/')) {
-      const [, sheet] = decodeURIComponent(url.pathname).match(/'([^']+)'!A2:/);
+      const [, sheet] = decodeURIComponent(url.pathname).match(/'([^']+)'!A[12]:/);
       const values = Array.from({ length: 5 }, (_, index) => Array.from({ length: 19 }, (_, column) =>
         cells.get(`'${sheet}'!${String.fromCharCode(65 + column)}${index + 2}`) ?? ''));
+      if (sheet === 'TENNANT') values.unshift([...Array(11).fill(''), 'Nomor Pendaftaran']);
       return Response.json({ values });
     }
     return Response.json({ valueRanges: url.searchParams.getAll('ranges').map(range => ({
@@ -420,7 +418,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
       nik: `990000000000000${index}`, token: kind, noticeVersion: 'test-v1', privacy: true, statusToken,
       otherDocument: sampleKtp,
       businessName: 'UMKM Uji', region: 'Bogor', productCategory: 'Makanan',
-      electricityNeed: '500-1000', productDescription: 'Produk uji',
+      productDescription: 'Produk uji',
     });
     const tasks = [];
     const response = await worker.fetch(new Request(path, {
@@ -440,7 +438,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
     const sheet = kind === 'peserta' ? 'PESERTA' : 'TENNANT';
     const row = index % 2 + 2;
     const slot = column => `'${sheet}'!${column}${row}`;
-    const [statusColumn, paymentColumn, adminColumn] = kind === 'peserta' ? ['H', 'J', 'K'] : ['J', 'P', 'Q'];
+    const [statusColumn, paymentColumn, adminColumn] = kind === 'peserta' ? ['H', 'J', 'K'] : ['J', 'M', 'N'];
     assert.equal(cells.get(slot(statusColumn)), 'Menunggu pembayaran');
     assert.equal(cells.get(slot(paymentColumn)), 'Belum dicek');
     assert.equal(cells.get(slot(adminColumn)), 'Belum dicek');
@@ -463,9 +461,9 @@ test('four live-mode synthetic registrations reach the expected payment states w
     assert.equal(cells.get(slot(statusColumn)), 'Pembayaran menunggu verifikasi');
     assert.equal(cells.get(slot(paymentColumn)), 'Belum dicek');
     assert.equal(cells.get(slot(adminColumn)), index % 2 === 0 ? 'Disetujui' : 'Belum dicek');
-    assert.equal(cells.get(slot(kind === 'peserta' ? 'I' : 'O')), receipt.registrationNumber);
+    assert.equal(cells.get(slot(kind === 'peserta' ? 'I' : 'L')), receipt.registrationNumber);
     for (const [column, type] of kind === 'peserta' ? [['G', 'payment'], ['L', 'ktp'], ['M', 'other']]
-      : [['I', 'payment'], ['R', 'ktp'], ['S', 'other']]) {
+      : [['I', 'payment'], ['O', 'ktp'], ['P', 'other']]) {
       const link = cells.get(slot(column));
       const fileId = link?.match(/\/d\/([^/]+)\/view$/)?.[1];
       assert.equal(drive.get(fileId)?.appProperties.attachmentType, type);
@@ -473,8 +471,8 @@ test('four live-mode synthetic registrations reach the expected payment states w
     }
     const paid = index % 2 === 0;
     if (paid) {
-      cells.set(slot(kind === 'peserta' ? 'J' : 'P'), 'Sudah Bayar');
-      cells.set(slot(kind === 'peserta' ? 'K' : 'Q'), 'Disetujui');
+      cells.set(slot(kind === 'peserta' ? 'J' : 'M'), 'Sudah Bayar');
+      cells.set(slot(kind === 'peserta' ? 'K' : 'N'), 'Disetujui');
     }
     submitted.push({ kind, cookie, expected: paid ? 'paid' : 'pending_payment_verification' });
   }

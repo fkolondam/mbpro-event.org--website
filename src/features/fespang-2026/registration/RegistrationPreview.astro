@@ -1,6 +1,6 @@
 ---
-import { electricityOptions, tenantCategories } from '../../../../worker/registration-reference.mjs';
-import { boothNeeds, sampleIdentity, sampleNames } from '../../../../worker/registration-fixture.mjs';
+import { tenantCategories } from '../../../../worker/registration-reference.mjs';
+import { sampleIdentity, sampleNames } from '../../../../worker/registration-fixture.mjs';
 interface Props { kind: 'peserta' | 'tenant'; }
 const { kind } = Astro.props;
 ---
@@ -42,17 +42,6 @@ const { kind } = Astro.props;
             </select></label>
             <label class="full-field">Produk yang Dijual <textarea name="productDescription" rows="2" readonly>Olahan pangan lokal khas Bogor.</textarea></label>
             </div>
-          </fieldset>
-          <fieldset>
-            <legend>Kru dan kebutuhan booth</legend>
-            <label>Jumlah kru (maks. 3, termasuk PIC jika bertugas) <input type="number" name="crewCount" min="0" max="3" value="0" required /></label>
-            <div class="booth-options">
-            {boothNeeds.map(([id, label]) => <label class="option"><input type="checkbox" name="needs" value={id} /> {label}</label>)}
-            </div>
-            <label data-electricity hidden>Kebutuhan Listrik <select name="electricityNeed">
-              {electricityOptions.map(({ value, label }) => <option value={value}>{label}</option>)}
-            </select></label>
-            <label data-power hidden>Estimasi daya (watt) <input type="number" name="watts" min="1" max="100000" /></label>
           </fieldset>
         </>
       )}
@@ -108,7 +97,7 @@ const { kind } = Astro.props;
   .registration-preview { margin-block: 24px; }
   .preview-note, small { font-size: 0.875rem; color: #504938; }
   [data-electricity][hidden], [data-live-category][hidden], [data-account-holder][hidden], fieldset[hidden] { display: none; }
-  form, fieldset, .field-grid, .booth-options, .submission { display: grid; gap: 14px; min-width: 0; }
+  form, fieldset, .field-grid, .submission { display: grid; gap: 14px; min-width: 0; }
   form { gap: 20px; }
   fieldset { margin: 0; border: 1px solid #b6802866; border-radius: 12px; padding: 12px; background: #fffdf680; }
   legend { font-weight: bold; color: #103e2b; }
@@ -146,7 +135,7 @@ const { kind } = Astro.props;
   canvas { display: block; width: 180px; max-width: 100%; height: auto; }
   @media (min-width: 640px) {
     fieldset { padding: 16px; }
-    .field-grid, .booth-options { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
     .full-field { grid-column: 1 / -1; }
     button { justify-self: start; }
   }

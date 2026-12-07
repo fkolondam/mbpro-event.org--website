@@ -4,11 +4,4 @@ export const sampleIdentity = {
   whatsapp: '080000000000',
 };
 export const sampleNames = { peserta: 'Nara Pratama', tenant: 'Ardi Santosa' };
-export const boothNeeds = [
-  ['electricity', 'Listrik'],
-  ['table', 'Meja'],
-  ['chairs', 'Kursi'],
-  ['water', 'Akses air'],
-  ['unloading', 'Bongkar muat'],
-];
 export const sampleKtp = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/mtoAAAAASUVORK5CYII=';

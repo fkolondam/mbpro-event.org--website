@@ -1,4 +1,3 @@
-import { electricityOptions } from '../../../../worker/registration-reference.mjs';
 import { maxRegistrationFileBytes } from '../../../../worker/registration-limits.mjs';
 import { sampleKtp } from '../../../../worker/registration-fixture.mjs';
 import { loadTurnstile } from './turnstile-preview';
@@ -151,30 +150,11 @@ export async function initializeRegistrationPreview() {
       transfer.items.add(new File([sample], 'ktp-contoh.png', { type: 'image/png' }));
       documentInput.files = transfer.files;
     });
-    const powerLabel = form.querySelector<HTMLElement>('[data-power]');
-    const power = powerLabel?.querySelector('input');
-    const electricity = form.querySelector<HTMLInputElement>('input[value=electricity]');
-    const electricitySelect = form.querySelector<HTMLSelectElement>('select[name=electricityNeed]');
     const categorySelect = form.querySelector<HTMLSelectElement>('select[name=categoryChoice]');
-    if (live && electricitySelect && categorySelect) {
+    if (live && categorySelect) {
       form.querySelector('[data-preview-category]')?.remove();
       categorySelect.closest('label')!.hidden = false;
       categorySelect.required = true;
-      electricity?.closest('label')?.remove();
-      electricitySelect.closest('label')!.hidden = false;
-      electricitySelect.addEventListener('change', () => {
-        const option = electricityOptions.find(item => item.value === electricitySelect.value)!;
-        powerLabel!.hidden = option.min === 0;
-        power!.required = option.min > 0;
-        power!.min = String(option.min);
-        power!.max = String(option.max);
-        if (option.min === 0) power!.value = '';
-      });
-    } else {
-      electricity?.addEventListener('change', () => {
-        powerLabel!.hidden = !electricity.checked;
-        power!.required = electricity.checked;
-      });
     }
     let token = '';
     let busy = false;
@@ -242,10 +222,9 @@ export async function initializeRegistrationPreview() {
             ...(live && other ? { otherDocument: await imageBase64(other) } : {}),
             ...(statusToken ? { statusToken } : {}),
             ...(live ? { noticeVersion, privacy: data.has('privacy'), businessName: data.get('businessName'),
-              region: data.get('region'), productCategory: data.get('categoryChoice'), electricityNeed: data.get('electricityNeed'),
+              region: data.get('region'), productCategory: data.get('categoryChoice'),
               productDescription: data.get('productDescription') } : {}),
-            healthy: data.has('healthy'), needs: data.getAll('needs'), crewCount: Number(data.get('crewCount')),
-            watts: Number(data.get('watts')),
+            healthy: data.has('healthy'),
           }),
         });
         const result = await response.json();

@@ -35,7 +35,7 @@ export async function normalizePaymentProof(images, bytes) {
 
 export async function syncPaymentDecisions(env) {
   const participant = await syncPaymentLane(env, 'peserta', env.REGISTRATION_PAYMENT_REVIEW_SHEET, 'I', 'J', 'K');
-  const tenant = await syncPaymentLane(env, 'tenant', env.REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET, 'O', 'P', 'Q');
+  const tenant = await syncPaymentLane(env, 'tenant', env.REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET, 'L', 'M', 'N');
   return { paid: participant.paid + tenant.paid };
 }
 

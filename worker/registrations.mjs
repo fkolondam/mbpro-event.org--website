@@ -1,18 +1,16 @@
-import { electricityOptions, tenantCategories } from './registration-reference.mjs';
+import { tenantCategories } from './registration-reference.mjs';
 import { decodePaymentProof, normalizePaymentProof } from './payments.mjs';
 import { maxEncodedRegistrationFile, maxRegistrationFileBytes } from './registration-limits.mjs';
-import { sampleIdentity, sampleNames, sampleKtp, boothNeeds } from './registration-fixture.mjs';
+import { sampleIdentity, sampleNames, sampleKtp } from './registration-fixture.mjs';
 import { watermarkIdentityDocument } from './ktp-watermark.mjs';
 import { exportRegistrations } from './sheets.mjs';
 import { attachmentFilename, exportDocuments } from './drive.mjs';
 
 export const registrationPath = '/api/fespang/v1/registrations';
 const event = 'fespang-2026';
-const allowedNeeds = new Set(boothNeeds.map(([name]) => name));
-
 export function validatePreviewRegistration(payload) {
   if (!payload || !Object.hasOwn(sampleNames, payload.kind)) return null;
-  const { kind, idempotencyKey, nik, name, email, whatsapp, document, healthy, needs, crewCount, watts } = payload;
+  const { kind, idempotencyKey, nik, name, email, whatsapp, document, healthy } = payload;
   if (typeof nik !== 'string' || !/^0{10}\d{6}$/.test(nik) ||
       typeof idempotencyKey !== 'string' || !/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/.test(idempotencyKey) ||
       name !== sampleNames[kind] || email !== sampleIdentity.email || whatsapp !== sampleIdentity.whatsapp ||
@@ -22,14 +20,9 @@ export function validatePreviewRegistration(payload) {
     if (healthy !== true) return null;
     details = { healthy: true };
   } else {
-    if (!Number.isInteger(crewCount) || crewCount < 0 || crewCount > 3 ||
-        !Array.isArray(needs) || needs.length > allowedNeeds.size ||
-        needs.some(need => !allowedNeeds.has(need))) return null;
-    if (needs.includes('electricity') && (!Number.isInteger(watts) || watts < 1 || watts > 100000)) return null;
     details = {
       businessName: 'Dapur Rasa Bogor', region: 'Kabupaten Bogor', productCategory: 'Pangan olahan',
-      productDescription: 'Olahan pangan lokal khas Bogor.', crewCount, needs: [...new Set(needs)],
-      ...(needs.includes('electricity') ? { watts } : {}),
+      productDescription: 'Olahan pangan lokal khas Bogor.',
     };
   }
   return { kind, idempotencyKey, nik, name, email, whatsapp, details };
@@ -38,7 +31,7 @@ export function validatePreviewRegistration(payload) {
 export function validateLiveRegistration(payload, noticeVersion) {
   if (!payload || !noticeVersion || payload.noticeVersion !== noticeVersion || payload.privacy !== true ||
       !Object.hasOwn(sampleNames, payload.kind)) return null;
-  const { kind, idempotencyKey, nik, name, email, whatsapp, document, healthy, needs, crewCount, watts } = payload;
+  const { kind, idempotencyKey, nik, name, email, whatsapp, document, healthy } = payload;
   const validText = (value, limit) => typeof value === 'string' && value.trim().length > 0 &&
     value.length <= limit && !/[\x00-\x1f\x7f]/.test(value);
   if (typeof nik !== 'string' || !/^[1-9]\d{15}$/.test(nik) ||
@@ -60,17 +53,9 @@ export function validateLiveRegistration(payload, noticeVersion) {
     details.healthy = true;
   } else {
     const { businessName, region, productCategory, productDescription } = payload;
-    const electricity = electricityOptions.find(option => option.value === payload.electricityNeed);
     if (!validText(businessName, 120) || !validText(region, 100) || !tenantCategories.includes(productCategory) ||
-        !validText(productDescription, 600) || !electricity || !Number.isInteger(crewCount) || crewCount < 0 || crewCount > 3 ||
-        !Array.isArray(needs) || needs.length > allowedNeeds.size || needs.some(need => !allowedNeeds.has(need))) return null;
-    const booth = [...new Set(needs.filter(need => need !== 'electricity'))];
-    if (electricity.min > 0) {
-      if (!Number.isInteger(watts) || watts < electricity.min || watts > electricity.max) return null;
-      booth.unshift('electricity');
-    }
-    Object.assign(details, { businessName, region, productCategory, productDescription, crewCount, needs: booth,
-      electricityNeed: electricity.value, ...(electricity.min > 0 ? { watts } : {}) });
+        !validText(productDescription, 600)) return null;
+    Object.assign(details, { businessName, region, productCategory, productDescription });
   }
   const otherBytes = payload.otherDocument ? decodePaymentProof(payload.otherDocument) : null;
   if (payload.otherDocument && !otherBytes) return null;
