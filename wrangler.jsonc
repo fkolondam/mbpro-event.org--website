@@ -27,6 +27,7 @@
     "bucket_name": "fespang-registration-production-private"
   }],
   "previews": {
+    "images": { "binding": "REGISTRATION_IMAGES" },
     "d1_databases": [
       {
         "binding": "REGISTRATION_DB",
