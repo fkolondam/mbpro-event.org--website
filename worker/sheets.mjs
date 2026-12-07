@@ -29,17 +29,19 @@ export function sheetRow(registration) {
   const proof = driveLink(registration.payment_file_id);
   const photos = [driveLink(registration.ktp_file_id), driveLink(registration.other_file_id)];
   const details = JSON.parse(registration.payload_json);
-  const initialStatus = registration.has_payment ? 'Menunggu verifikasi pembayaran' : registration.status;
+  const initialStatus = registration.has_payment ? 'Menunggu verifikasi pembayaran'
+    : registration.has_session ? 'Menunggu pembayaran' : registration.status;
+  const account = registration.bank_account_holder ?? details.bankAccountHolder ?? '';
   if (registration.kind === 'tenant') {
     const electricity = electricityOptions.find(option => option.value === details.electricityNeed);
     const needs = details.needs.map(need => need === 'electricity' && electricity
       ? electricity.label : boothNeeds.find(([id]) => id === need)?.[1] ?? need);
     return [timestamp, details.businessName, registration.full_name, registration.whatsapp,
-      details.region, details.productCategory, details.productDescription, details.bankAccountHolder ?? '',
+      details.region, details.productCategory, details.productDescription, account,
       proof, initialStatus, registration.email, details.crewCount, needs.join(', '), details.watts ?? '', registration.id, ...photos];
   }
   return [timestamp, time, registration.full_name, registration.email,
-    registration.whatsapp, details.bankAccountHolder ?? '', proof, initialStatus, registration.id, ...photos];
+    registration.whatsapp, account, proof, initialStatus, registration.id, ...photos];
 }
 
 async function readRows(target, token) {
@@ -104,24 +106,31 @@ async function saveRow(target, registration, token, row) {
     ));
     if (!response.ok) throw new Error('Sheets write failed');
   };
+  if (registration.already_written) {
+    await write(tenant ? 'H' : 'F', tenant ? 'J' : 'H', values.slice(tenant ? 7 : 5, tenant ? 10 : 8));
+    return;
+  }
   await write(columns[0], columns[1], values.slice(0, -2));
   if (registration.has_payment || registration.ktp_file_id || registration.other_file_id) {
     await write(columns[2], columns[3], values.slice(-2));
   }
 }
 
-export async function exportRegistrations(env, registrationId) {
+export async function exportRegistrations(env, registrationId, reconcile = true) {
   const targets = sheetTargets(env.GOOGLE_SHEETS_TARGETS);
   if (!targets.length) return { exported: 0, failed: 0 };
   let token;
   let exported = 0;
   let failed = 0;
+  const recalculate = new Set();
   for (const target of targets) {
     const destination = `${target.spreadsheetId}:${target.sheet}`;
     const { results } = await env.REGISTRATION_DB.prepare(`
       SELECT r.seq, r.id, r.created_at, r.full_name, r.email, r.whatsapp, r.status, r.kind, r.payload_json, p.registration_id IS NOT NULL AS has_payment,
+        ss.registration_id IS NOT NULL AS has_session,p.bank_account_holder,
         ktp.drive_file_id AS ktp_file_id, proof.drive_file_id AS payment_file_id, other.drive_file_id AS other_file_id
       FROM registrations r LEFT JOIN registration_payments p ON p.registration_id = r.id
+      LEFT JOIN registration_sessions ss ON ss.registration_id = r.id
       LEFT JOIN registration_drive_exports ktp ON ktp.registration_id = r.id AND ktp.attachment_type = 'ktp'
         AND ktp.exported_at IS NOT NULL AND ktp.deleted_at IS NULL
       LEFT JOIN registration_drive_exports proof ON proof.registration_id = r.id AND proof.attachment_type = 'payment'
@@ -130,7 +139,7 @@ export async function exportRegistrations(env, registrationId) {
         AND other.exported_at IS NOT NULL AND other.deleted_at IS NULL
       LEFT JOIN registration_sheet_exports e
         ON r.seq = e.registration_seq AND e.destination = ?
-      WHERE r.kind = ? AND e.registration_seq IS NULL AND (? IS NULL OR r.id = ?)
+      WHERE r.kind = ? AND (e.registration_seq IS NULL OR (p.registration_id IS NOT NULL AND e.payment_exported = 0)) AND (? IS NULL OR r.id = ?)
         AND (p.registration_id IS NOT NULL OR ? = 0 OR ktp.drive_file_id IS NOT NULL OR NOT EXISTS (
           SELECT 1 FROM registration_drive_exports pending_ktp
           WHERE pending_ktp.registration_id = r.id AND pending_ktp.attachment_type = 'ktp'
@@ -153,20 +162,45 @@ export async function exportRegistrations(env, registrationId) {
       try {
         rows ??= await readRows(target, token);
         const row = await reserveRow(env.REGISTRATION_DB, destination, registration, target, rows);
-        await saveRow(target, registration, token, row);
-        const idIndex = target.kind === 'tenant' ? 14 : 8;
-        rows[row - 2] ??= [];
-        rows[row - 2][idIndex] = registration.id;
-        await env.REGISTRATION_DB.prepare(`
-          INSERT OR IGNORE INTO registration_sheet_exports (registration_seq, destination) VALUES (?, ?)
-        `).bind(registration.seq, destination).run();
-        exported++;
+        const lease = Date.now() + 60_000;
+        const db = env.REGISTRATION_DB;
+        const claim = await db.prepare(`
+          UPDATE registration_sheet_rows SET export_lease_until = ?
+          WHERE destination = ? AND registration_seq = ? AND export_lease_until < ?
+        `).bind(lease, destination, registration.seq, Date.now()).run();
+        if ((claim.meta?.changes ?? claim.changes) !== 1) continue;
+        try {
+          const latest = await db.prepare(`
+            SELECT payment_exported FROM registration_sheet_exports WHERE registration_seq = ? AND destination = ?
+          `).bind(registration.seq, destination).first();
+          if (latest && (!registration.has_payment || latest.payment_exported)) continue;
+          await saveRow(target, { ...registration, already_written: Boolean(latest) }, token, row);
+          const idIndex = target.kind === 'tenant' ? 14 : 8;
+          rows[row - 2] ??= [];
+          rows[row - 2][idIndex] = registration.id;
+          await db.prepare(`
+            INSERT INTO registration_sheet_exports (registration_seq, destination, payment_exported) VALUES (?, ?, ?)
+            ON CONFLICT(registration_seq,destination) DO UPDATE SET payment_exported = MAX(payment_exported,excluded.payment_exported)
+          `).bind(registration.seq, destination, registration.has_payment).run();
+          exported++;
+        } finally {
+          await db.prepare(`
+            UPDATE registration_sheet_rows SET export_lease_until = 0
+            WHERE destination = ? AND registration_seq = ? AND export_lease_until = ?
+          `).bind(destination, registration.seq, lease).run();
+        }
+        if (reconcile && registration.has_session && !registration.has_payment) recalculate.add(registration.id);
       } catch {
         failed++;
         console.warn('Registration export failed for a configured destination');
         break;
       }
     }
+  }
+  for (const id of recalculate) {
+    const pending = await exportRegistrations(env, id, false);
+    exported += pending.exported;
+    failed += pending.failed;
   }
   return { exported, failed };
 }

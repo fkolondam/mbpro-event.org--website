@@ -26,6 +26,7 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0004_registration_payments.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0005_drive_attachments.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0006_sheet_rows.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0007_registration_sessions.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
@@ -273,7 +274,7 @@ test('payment review sync requires a matching registration, finance confirmation
   env.GOOGLE_OAUTH_CLIENT_SECRET = 'test-secret';
   env.GOOGLE_OAUTH_REFRESH_TOKEN = 'test-refresh';
   env.sqlite.prepare("INSERT INTO registration_payments (registration_id, amount_idr, proof_key, status_token_hash) VALUES (?, 50000, 'proof', 'hash')").run(registrationNumber);
-  env.sqlite.prepare("INSERT INTO registration_sheet_exports (registration_seq, destination) VALUES (1, 'payments_sheet:PESERTA')").run();
+  env.sqlite.prepare("INSERT INTO registration_sheet_exports (registration_seq, destination, payment_exported) VALUES (1, 'payments_sheet:PESERTA', 1)").run();
   let indicatedId = 'wrong-registration';
   let admin = 'Disetujui';
   const mock = t.mock.method(globalThis, 'fetch', async request => {
@@ -399,7 +400,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
     const statusToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
     const payload = fixture(kind, {
       nik: `990000000000000${index}`, token: kind, noticeVersion: 'test-v1', privacy: true, statusToken,
-      bankAccountHolder: 'Nama Uji', paymentProof: sampleKtp, otherDocument: sampleKtp,
+      otherDocument: sampleKtp,
       businessName: 'UMKM Uji', region: 'Bogor', productCategory: 'Makanan',
       electricityNeed: '500-1000', productDescription: 'Produk uji',
     });
@@ -410,8 +411,29 @@ test('four live-mode synthetic registrations reach the expected payment states w
     }), env, { waitUntil: task => tasks.push(task) });
     assert.equal(response.status, 201);
     const receipt = await response.json();
-    assert.equal(receipt.status, 'pending_payment_verification');
+    assert.equal(receipt.status, 'awaiting_payment');
+    assert.equal(receipt.transfer.account, '9999999999');
+    assert.match(response.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax;.*Secure/);
+    const cookie = response.headers.get('Set-Cookie').split(';')[0];
     await Promise.all(tasks);
+    const open = () => worker.fetch(new Request(`${path}/session?kind=${kind}`, { headers: { Cookie: cookie } }), env);
+    assert.equal((await (await open()).json()).status, 'awaiting_payment');
+    assert.equal((await worker.fetch(new Request(`${path}/session?kind=${kind}`), env)).status, 404);
+    const proofTasks = [];
+    const upload = () => worker.fetch(new Request(`${path}/payment?kind=${kind}`, {
+      method: 'POST', headers: { Cookie: cookie, Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bankAccountHolder: 'Nama Uji', paymentProof: sampleKtp }),
+    }), env, { waitUntil: task => proofTasks.push(task) });
+    const payments = await Promise.all([upload(), upload()]);
+    for (const payment of payments) {
+      assert.equal(payment.status, 200);
+      assert.equal((await payment.json()).status, 'pending_payment_verification');
+    }
+    await Promise.all(proofTasks);
+    const reopened = await (await open()).json();
+    assert.equal(reopened.status, 'pending_payment_verification');
+    assert.equal(reopened.transfer, undefined);
+    assert.equal((await upload()).status, 200);
     const sheet = kind === 'peserta' ? 'PESERTA' : 'TENNANT';
     const row = index % 2 + 2;
     const slot = column => `'${sheet}'!${column}${row}`;
@@ -428,13 +450,13 @@ test('four live-mode synthetic registrations reach the expected payment states w
       cells.set(slot(kind === 'peserta' ? 'J' : 'P'), 'Sudah Bayar');
       cells.set(slot(kind === 'peserta' ? 'K' : 'Q'), 'Disetujui');
     }
-    submitted.push({ statusToken, expected: paid ? 'paid' : 'pending_payment_verification' });
+    submitted.push({ kind, cookie, expected: paid ? 'paid' : 'pending_payment_verification' });
   }
 
   await worker.scheduled({}, env);
   for (const record of submitted) {
-    const response = await worker.fetch(new Request(path + '/payment-status', {
-      headers: { Authorization: `Bearer ${record.statusToken}` },
+    const response = await worker.fetch(new Request(`${path}/session?kind=${record.kind}`, {
+      headers: { Cookie: record.cookie },
     }), env);
     assert.equal(response.status, 200);
     assert.equal((await response.json()).status, record.expected);

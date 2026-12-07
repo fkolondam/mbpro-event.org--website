@@ -56,16 +56,6 @@ const { kind } = Astro.props;
           </fieldset>
         </>
       )}
-      <fieldset data-transfer hidden>
-        <legend>Pembayaran melalui transfer</legend>
-        <p data-transfer-details></p>
-        <label data-account-holder hidden>{kind === 'peserta' ? 'Nama Rekening' : 'Nama Pemilik Rekening'}
-          <input name="bankAccountHolder" maxlength="120" />
-        </label>
-        <label>Unggah bukti pembayaran <input name="paymentProof" type="file" accept="image/jpeg,image/png" />
-          <small>JPG atau PNG, maksimal 1 MB.</small>
-        </label>
-      </fieldset>
       <section data-notice hidden>
         <h3>Pemberitahuan privasi</h3>
         <p style="white-space: pre-line"></p>
@@ -86,13 +76,31 @@ const { kind } = Astro.props;
         <canvas width="180" height="180" role="img" aria-label="QR referensi nomor pendaftaran"></canvas>
         <p>QR referensi pendaftaran. Tiket masuk diterbitkan melalui alur konfirmasi acara.</p>
       </div>
-      {kind === 'peserta' && (
-        <section class="registration-payment">
-          <h4>Pembayaran peserta</h4>
-          <p data-fee></p>
-          <p>Pembayaran belum tersedia.</p>
-        </section>
-      )}
+      <dl data-registration-summary hidden>
+        <dt>Nama</dt><dd data-summary-name></dd>
+        <dt>Email</dt><dd data-summary-email></dd>
+        <dt>WhatsApp</dt><dd data-summary-whatsapp></dd>
+        <dt data-summary-business-label hidden>Nama usaha</dt><dd data-summary-business hidden></dd>
+      </dl>
+      <section class="registration-payment" data-payment-panel hidden>
+        <h4>Instruksi pembayaran</h4>
+        <p data-transfer-details></p>
+        <form data-payment-form>
+          <label>{kind === 'peserta' ? 'Nama Rekening' : 'Nama Pemilik Rekening'}
+            <input name="bankAccountHolder" maxlength="120" required />
+          </label>
+          <label>Unggah bukti pembayaran <input name="paymentProof" type="file" accept="image/jpeg,image/png" required />
+            <small>JPG atau PNG, maksimal 1 MB.</small>
+          </label>
+          <button type="button" class="document-button" data-payment-fixture hidden>Gunakan bukti pembayaran contoh</button>
+          <button class="action" type="submit">Kirim bukti pembayaran</button>
+          <p role="status" data-payment-message></p>
+        </form>
+      </section>
+      <section class="registration-payment" data-payment-status-panel hidden aria-live="polite">
+        <h4 data-payment-status-title></h4>
+        <p data-payment-status-message></p>
+      </section>
     </section>
   </template>
 </section>
@@ -125,6 +133,10 @@ const { kind } = Astro.props;
   button:disabled { cursor: wait; opacity: 0.65; }
   .document-button { border: 1px solid #927039; background: #fffdf6; border-radius: 8px; padding: 6px 10px; }
   [data-registration-status], [data-number] { overflow-wrap: anywhere; }
+  [data-registration-summary] { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; }
+  [data-registration-summary][hidden] { display: none; }
+  [data-registration-summary] dt { font-weight: 700; }
+  [data-registration-summary] dd { margin: 0; overflow-wrap: anywhere; }
   .registration-receipt, .registration-payment {
     padding: 16px; border: 1px solid #b6802866;
     border-radius: 12px; background: #fffdf6;

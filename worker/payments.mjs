@@ -50,7 +50,7 @@ async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn,
   const { results: jobs } = await db.prepare(`
     SELECT COALESCE(s.sheet_row, r.seq + 1) AS sheet_row, p.registration_id FROM registration_payments p
     JOIN registrations r ON r.id = p.registration_id
-    JOIN registration_sheet_exports e ON e.registration_seq = r.seq AND e.destination = ?
+    JOIN registration_sheet_exports e ON e.registration_seq = r.seq AND e.destination = ? AND e.payment_exported = 1
     LEFT JOIN registration_sheet_rows s ON s.registration_seq = r.seq AND s.destination = e.destination
     WHERE p.status = 'pending_payment_verification' AND r.kind = ?
     ORDER BY p.last_checked_at, r.seq LIMIT 50

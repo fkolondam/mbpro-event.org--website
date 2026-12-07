@@ -1,5 +1,5 @@
 import { electricityOptions, tenantCategories } from './registration-reference.mjs';
-import { decodePaymentProof, normalizePaymentProof, paymentStatusTokenHash, transferDetails } from './payments.mjs';
+import { decodePaymentProof, normalizePaymentProof } from './payments.mjs';
 import { maxEncodedRegistrationFile, maxRegistrationFileBytes } from './registration-limits.mjs';
 import { sampleIdentity, sampleNames, sampleKtp, boothNeeds } from './registration-fixture.mjs';
 import { watermarkIdentityDocument } from './ktp-watermark.mjs';
@@ -54,9 +54,7 @@ export function validateLiveRegistration(payload, noticeVersion) {
   }
   if (documentBytes.length < 32 || documentBytes.length > maxRegistrationFileBytes) return null;
 
-  const { bankAccountHolder } = payload;
-  if (!validText(bankAccountHolder, 120)) return null;
-  const details = { noticeVersion, bankAccountHolder: bankAccountHolder.trim() };
+  const details = { noticeVersion };
   if (kind === 'peserta') {
     if (healthy !== true) return null;
     details.healthy = true;
@@ -76,8 +74,7 @@ export function validateLiveRegistration(payload, noticeVersion) {
   }
   const otherBytes = payload.otherDocument ? decodePaymentProof(payload.otherDocument) : null;
   if (payload.otherDocument && !otherBytes) return null;
-  return { kind, idempotencyKey, nik, name: name.trim(), email, whatsapp, details, documentBytes, otherBytes,
-    paymentBytes: decodePaymentProof(payload.paymentProof), statusToken: payload.statusToken };
+  return { kind, idempotencyKey, nik, name: name.trim(), email, whatsapp, details, documentBytes, otherBytes };
 }
 
 async function fingerprint(nik, secret) {
@@ -101,9 +98,6 @@ export async function saveRegistration(env, record, ctx) {
   const sameSubmission = row => row.id === id && row.payload_json === payload;
   let row = await byIdentity();
   if (row && !sameSubmission(row)) return { duplicate: true };
-  const transfer = record.documentBytes ? transferDetails(env, record.kind) : null;
-  const statusHash = transfer && await paymentStatusTokenHash(record.statusToken);
-  const proofKey = `${event}/payment/${id}-${hash}.png`;
   const otherKey = `${event}/other/${id}-${hash}.png`;
   let canCopyDocument = false;
   if (!row) {
@@ -112,18 +106,11 @@ export async function saveRegistration(env, record, ctx) {
     const document = record.documentBytes
       ? await watermarkIdentityDocument(env, record.documentBytes)
       : Uint8Array.from(atob(sampleKtp), char => char.charCodeAt(0));
-    if (record.documentBytes && (!transfer || !record.paymentBytes || !statusHash)) {
-      throw new Error('Payment proof is required');
-    }
-    const proof = transfer ? await normalizePaymentProof(env.REGISTRATION_IMAGES, record.paymentBytes) : null;
     const other = record.otherBytes ? await normalizePaymentProof(env.REGISTRATION_IMAGES, record.otherBytes) : null;
-    const files = [[proofKey, proof, 'payment'], [otherKey, other, 'other']];
-    for (const [key, bytes, type] of files) {
-      if (bytes) await env.REGISTRATION_DOCUMENTS.put(key, bytes, {
-        httpMetadata: { contentType: 'image/png' },
-        customMetadata: { driveFilename: attachmentFilename(id, record.name, type) },
-      });
-    }
+    if (other) await env.REGISTRATION_DOCUMENTS.put(otherKey, other, {
+      httpMetadata: { contentType: 'image/png' },
+      customMetadata: { driveFilename: attachmentFilename(id, record.name, 'other') },
+    });
     await env.REGISTRATION_DOCUMENTS.put(documentKey, document,
       { httpMetadata: { contentType: 'image/png' },
         customMetadata: { driveFilename: attachmentFilename(id, record.name, 'ktp') } });
@@ -138,16 +125,11 @@ export async function saveRegistration(env, record, ctx) {
         const owner = await db.prepare('SELECT id FROM registrations WHERE id = ?').bind(id).first();
         if (!owner) {
           await env.REGISTRATION_DOCUMENTS.delete(documentKey);
-          for (const [key, bytes] of files) if (bytes) await env.REGISTRATION_DOCUMENTS.delete(key);
+          if (other) await env.REGISTRATION_DOCUMENTS.delete(otherKey);
         }
       }
       return { duplicate: true };
     }
-  }
-  if (transfer) {
-    await db.prepare(`
-      INSERT OR IGNORE INTO registration_payments (registration_id, amount_idr, proof_key, status_token_hash) VALUES (?, ?, ?, ?)
-    `).bind(id, transfer.amount, proofKey, statusHash).run();
   }
   if (!canCopyDocument) {
     const document = await env.REGISTRATION_DOCUMENTS.head(row.document_key);
@@ -158,13 +140,9 @@ export async function saveRegistration(env, record, ctx) {
       INSERT OR IGNORE INTO registration_drive_exports (registration_id) VALUES (?)
     `).bind(id).run();
   }
-  if (transfer) {
-    for (const [key, type] of [[otherKey, 'other'], [proofKey, 'payment']]) {
-      if (type === 'payment' || await env.REGISTRATION_DOCUMENTS.head(key)) {
-        await db.prepare('INSERT OR IGNORE INTO registration_drive_exports (registration_id, attachment_type, object_key) VALUES (?, ?, ?)')
-          .bind(id, type, key).run();
-      }
-    }
+  if (record.documentBytes && await env.REGISTRATION_DOCUMENTS.head(otherKey)) {
+    await db.prepare("INSERT OR IGNORE INTO registration_drive_exports (registration_id, attachment_type, object_key) VALUES (?, 'other', ?)")
+      .bind(id, otherKey).run();
   }
   if (ctx) {
     ctx.waitUntil((async () => {
@@ -175,12 +153,6 @@ export async function saveRegistration(env, record, ctx) {
   const settings = record.kind === 'peserta'
     ? await db.prepare('SELECT participant_fee_idr FROM registration_settings WHERE event = ?').bind(event).first()
     : null;
-  if (transfer) {
-    const payment = await db.prepare('SELECT status, amount_idr FROM registration_payments WHERE registration_id = ?')
-      .bind(id).first();
-    return { registrationNumber: id, status: payment.status,
-      payment: { status: payment.status, amountIdr: payment.amount_idr } };
-  }
   const payment = record.kind === 'peserta'
     ? { status: 'not_available', amountIdr: settings?.participant_fee_idr ?? null }
     : null;

@@ -1,3 +1,4 @@
+import { createRegistrationSession, findRegistrationSession, publicRegistrationSession, saveSessionProof, sessionCookie } from './registration-sessions.mjs';
 import { paymentStatusTokenHash, staffCanReadProof, syncPaymentDecisions, transferDetails } from './payments.mjs';
 import { maxEncodedRegistrationFile } from './registration-limits.mjs';
 import { registrationPath, saveRegistration, validateLiveRegistration, validatePreviewRegistration } from './registrations.mjs';
@@ -81,6 +82,28 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === registrationPath + '/session' || url.pathname === registrationPath + '/payment') {
+      const canAccess = url.hostname === 'mbpro-event.org' || previewKeys(url.hostname, env);
+      if (!canAccess || !env.REGISTRATION_DB) return json({ error: 'not-found' }, 404);
+      const paymentUpload = url.pathname.endsWith('/payment');
+      if (request.method !== (paymentUpload ? 'POST' : 'GET')) return json({ error: 'method-not-allowed' }, 405);
+      if (paymentUpload && (request.headers.get('Origin') !== url.origin ||
+          request.headers.get('Content-Type')?.split(';')[0] !== 'application/json')) {
+        return json({ error: 'invalid-origin' }, 403);
+      }
+      try {
+        const row = await findRegistrationSession(env, request, url.searchParams.get('kind'));
+        if (!row) return json({ error: 'session-not-found' }, 404);
+        if (!paymentUpload) return json(publicRegistrationSession(row));
+        const cutoff = documentCutoff(env);
+        if (cutoff !== null && Date.now() >= cutoff - 120_000) return json({ error: 'registration-closed' }, 409);
+        const payload = await readPayload(request, maxEncodedRegistrationFile + 8192);
+        const saved = await saveSessionProof(env, row, payload, ctx);
+        return saved ? json(saved) : json({ error: 'invalid-payment-proof' }, 400);
+      } catch {
+        return json({ error: 'storage-unavailable' }, 503);
+      }
+    }
     if (url.pathname === registrationPath + '/payment-status') {
       if (url.hostname !== 'mbpro-event.org' || request.method !== 'GET' || !env.REGISTRATION_DB) {
         return json({ error: 'not-found' }, 404);
@@ -122,7 +145,7 @@ export default {
     const hasStorage = Boolean(env.REGISTRATION_DB && env.REGISTRATION_DOCUMENTS);
     if (url.pathname === configPath) {
       const open = hasStorage && (!live || Date.now() < documentCutoff(env) - 120_000);
-      return json({ sitekey: keys.sitekey, ...(open ? { registration: true } : {}),
+      return json({ sitekey: keys.sitekey, ...(open ? { registration: true, paymentSession: true } : {}),
         ...(live && open ? { live: true, transfers: { peserta: transferDetails(env), tenant: transferDetails(env, 'tenant') }, notice: env.REGISTRATION_NOTICE, noticeVersion: env.REGISTRATION_NOTICE_VERSION } : {}) });
     }
     if ((registration || exportRequest) && !hasStorage) return json({ error: 'storage-unavailable' }, 503);
@@ -149,14 +172,15 @@ export default {
       return json({ error: 'invalid-content-type' }, 415);
     }
 
-    const payload = await readPayload(request, live ? 3 * maxEncodedRegistrationFile + 8192 : 4096);
+    const payload = await readPayload(request, live ? 2 * maxEncodedRegistrationFile + 8192 : 4096);
     const token = payload?.token;
     const record = live
       ? validateLiveRegistration(payload, env.REGISTRATION_NOTICE_VERSION)
       : registration ? validatePreviewRegistration(payload) : null;
     if (registration && !record) return json({ error: live ? 'invalid-registration-data' : 'invalid-preview-data' }, 400);
-    if (live && record && (!record.paymentBytes || !/^[a-f0-9]{64}$/.test(record.statusToken ?? ''))) {
-      return json({ error: 'invalid-payment-proof' }, 400);
+    const sessionToken = record ? payload.statusToken : null;
+    if ((live && record || sessionToken != null) && !/^[a-f0-9]{64}$/.test(sessionToken ?? '')) {
+      return json({ error: 'invalid-session-token' }, 400);
     }
     const action = record?.kind ?? payload?.action;
     if (typeof token !== 'string' || !token.trim() || token.length > 2048 || !actions.has(action)) {
@@ -189,8 +213,24 @@ export default {
       return json({ error: 'verification-unavailable' }, 503);
     }
     try {
-      const result = await saveRegistration(env, record, ctx);
-      return result.duplicate ? json({ error: 'duplicate-registration' }, 409) : json(result, 201);
+      const existing = sessionToken && await findRegistrationSession(env, request, record.kind);
+      if (existing) return json(publicRegistrationSession(existing), 200);
+      if (sessionToken) record.details.sessionOwnerHash = await paymentStatusTokenHash(sessionToken);
+      const result = await saveRegistration(env, record, sessionToken ? null : ctx);
+      if (result.duplicate) return json({ error: 'duplicate-registration' }, 409);
+      if (!sessionToken) return json(result, 201);
+      if (!await createRegistrationSession(env, result.registrationNumber, record.kind, sessionToken, !live)) {
+        return json({ error: 'duplicate-registration' }, 409);
+      }
+      const cookie = sessionCookie(record.kind, sessionToken, url.protocol === 'https:');
+      const session = await findRegistrationSession(env, new Request(url, {
+        headers: { Cookie: cookie.split(';')[0] },
+      }), record.kind);
+      ctx?.waitUntil((async () => {
+        if (env.GOOGLE_DRIVE_REFRESH_TOKEN) await exportDocuments(env, result.registrationNumber);
+        if (env.GOOGLE_SHEETS_TARGETS) await exportRegistrations(env, result.registrationNumber);
+      })().catch(() => console.warn('Registration export pending retry')));
+      return json(publicRegistrationSession(session), 201, { 'Set-Cookie': cookie });
     } catch {
       console.warn('Registration write failed');
       return json({ error: 'storage-unavailable' }, 503);

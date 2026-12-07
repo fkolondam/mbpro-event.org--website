@@ -18,12 +18,15 @@ export async function initializeRegistrationPreview() {
   const root = document.querySelector<HTMLElement>('[data-registration-preview]');
   if (!root) return;
   const kind = root.dataset.registrationPreview!;
-  const paymentStorageKey = `fespang-2026-payment-status:${kind}`;
+  const api = '/api/fespang/v1/registrations';
   try {
-    const config = await fetch('/api/fespang/v1/registration-preview/config');
-    if (!config.ok) return;
-    const { sitekey, registration, live, transfers, notice, noticeVersion } = await config.json();
-    if (registration !== true) return;
+    const [config, saved] = await Promise.all([
+      fetch('/api/fespang/v1/registration-preview/config'),
+      fetch(`${api}/session?kind=${kind}`),
+    ]);
+    const { sitekey, registration, live, notice, noticeVersion, paymentSession } = config.ok ? await config.json() : {};
+    if (!saved.ok && saved.status !== 404) throw new Error('Registration session unavailable');
+    if (registration !== true && !saved.ok) return;
     root.append(root.querySelector('template')!.content.cloneNode(true));
     root.hidden = false;
     const form = root.querySelector('form')!;
@@ -31,38 +34,93 @@ export async function initializeRegistrationPreview() {
     const challengeStatus = form.querySelector<HTMLElement>('[data-challenge-status]')!;
     const receipt = root.querySelector<HTMLElement>('[data-receipt]')!;
     const receiptStatus = receipt.querySelector<HTMLElement>('[data-receipt-status]')!;
-    const proofInput = form.querySelector<HTMLInputElement>('input[name=paymentProof]');
-    const statusToken = live && proofInput
-      ? Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
-      : '';
-    if (live && proofInput) {
-      const transfer = transfers[kind];
-      let previous: string | null = null;
-      try { previous = localStorage.getItem(paymentStorageKey); } catch { /* Storage can be disabled. */ }
-      if (previous) {
-        const saved = await fetch('/api/fespang/v1/registrations/payment-status', {
-          headers: { Authorization: `Bearer ${previous}` },
-        }).catch(() => null);
-        if (saved?.ok) {
-          const payment = await saved.json();
-          receipt.querySelector('[data-number]')!.textContent = payment.registrationNumber;
-          receiptStatus.textContent = payment.status === 'paid' ? 'Pembayaran terverifikasi (Paid).' : 'Menunggu verifikasi pembayaran.';
-          receipt.querySelector<HTMLElement>('.registration-payment')?.setAttribute('hidden', '');
-          form.hidden = true;
-          receipt.hidden = false;
-          return;
-        }
+    const paymentForm = receipt.querySelector<HTMLFormElement>('[data-payment-form]')!;
+    const proofInput = paymentForm.querySelector<HTMLInputElement>('input[name=paymentProof]')!;
+    const paymentPanel = receipt.querySelector<HTMLElement>('[data-payment-panel]')!;
+    const paymentStatusPanel = receipt.querySelector<HTMLElement>('[data-payment-status-panel]')!;
+    const paymentMessage = paymentForm.querySelector<HTMLElement>('[data-payment-message]')!;
+    const proofSample = paymentForm.querySelector<HTMLButtonElement>('[data-payment-fixture]')!;
+    const holder = paymentForm.querySelector<HTMLInputElement>('[name=bankAccountHolder]')!;
+
+    function showSession(session: {
+      registrationNumber: string; name: string; email: string; whatsapp: string; businessName?: string;
+      status: string; transfer?: { amount: number; bank: string; account: string; holder: string; simulation?: boolean };
+    }) {
+      form.hidden = true;
+      receipt.hidden = false;
+      root?.parentElement?.querySelector('.status-notice')?.remove();
+      receipt.querySelector('[data-number]')!.textContent = session.registrationNumber;
+      for (const field of ['name', 'email', 'whatsapp'] as const) {
+        receipt.querySelector(`[data-summary-${field}]`)!.textContent = session[field];
       }
-      form.querySelector<HTMLElement>('[data-transfer]')!.hidden = false;
-      form.querySelector('[data-transfer-details]')!.textContent =
-        `Transfer ${currency.format(transfer.amount)} ke ${transfer.bank} ${transfer.account} atas nama ${transfer.holder}.`;
-      proofInput.required = true;
-      const accountHolder = form.querySelector<HTMLElement>('[data-account-holder]');
-      if (accountHolder) {
-        accountHolder.hidden = false;
-        accountHolder.querySelector('input')!.required = true;
+      for (const selector of ['[data-summary-business-label]', '[data-summary-business]']) {
+        receipt.querySelector<HTMLElement>(selector)!.hidden = !session.businessName;
+      }
+      receipt.querySelector('[data-summary-business]')!.textContent = session.businessName ?? '';
+      receipt.querySelector<HTMLElement>('[data-registration-summary]')!.hidden = false;
+      const awaiting = session.status === 'awaiting_payment';
+      const paid = session.status === 'paid';
+      receiptStatus.textContent = awaiting ? 'Pendaftaran tersimpan. Silakan lanjutkan pembayaran.' : '';
+      paymentPanel.hidden = !awaiting || !session.transfer;
+      paymentStatusPanel.hidden = awaiting;
+      if (!awaiting) {
+        receipt.querySelector('[data-payment-status-title]')!.textContent =
+          paid ? 'Pembayaran terverifikasi' : 'Status pembayaran menunggu verifikasi';
+        receipt.querySelector('[data-payment-status-message]')!.textContent =
+          paid ? 'Pembayaran Anda sudah dikonfirmasi.' : 'Bukti pembayaran sudah diterima dan sedang menunggu pemeriksaan panitia.';
+      }
+      const transfer = session.transfer;
+      if (awaiting && transfer) {
+        receipt.querySelector('[data-transfer-details]')!.textContent = transfer.simulation
+          ? 'Simulasi pembayaran. Gunakan file contoh tanpa melakukan transfer.'
+          : `Transfer ${currency.format(transfer.amount)} ke ${transfer.bank} ${transfer.account} atas nama ${transfer.holder}.`;
+        proofSample.hidden = !transfer.simulation;
+        holder.readOnly = Boolean(transfer.simulation);
+        if (transfer.simulation) holder.value = 'Rekening Uji FESPANG';
       }
     }
+
+    proofSample.addEventListener('click', () => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([Uint8Array.from(atob(sampleKtp), c => c.charCodeAt(0))], 'bukti-contoh.png', { type: 'image/png' }));
+      proofInput.files = transfer.files;
+    });
+    const paymentSubmit = paymentForm.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    paymentForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (paymentSubmit.disabled || !paymentForm.reportValidity()) return;
+      const proof = proofInput.files?.[0];
+      if (!proof || !['image/jpeg', 'image/png'].includes(proof.type) || proof.size > maxRegistrationFileBytes) {
+        paymentMessage.textContent = 'Unggah bukti pembayaran JPG atau PNG, maksimal 1 MB.';
+        return;
+      }
+      paymentSubmit.disabled = true;
+      paymentMessage.textContent = 'Menyimpan bukti pembayaran…';
+      try {
+        const response = await fetch(`${api}/payment?kind=${kind}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bankAccountHolder: holder.value, paymentProof: await imageBase64(proof) }),
+        });
+        if (!response.ok) {
+          paymentMessage.textContent = response.status === 400 ? 'Bukti pembayaran belum sesuai.'
+            : 'Bukti pembayaran belum dapat dikirim. Muat ulang halaman atau coba kembali.';
+          return;
+        }
+        showSession(await response.json());
+        receipt.focus();
+      } catch {
+        paymentMessage.textContent = 'Layanan belum tersedia. Coba lagi.';
+      } finally {
+        paymentSubmit.disabled = false;
+      }
+    });
+    if (saved.ok) {
+      showSession(await saved.json());
+      return;
+    }
+    const statusToken = paymentSession
+      ? Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
+      : '';
     const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
     const documentInput = form.querySelector<HTMLInputElement>('input[name=document]')!;
     const nik = form.querySelector<HTMLInputElement>('input[name=nik]')!;
@@ -163,13 +221,6 @@ export async function initializeRegistrationPreview() {
           documentInput.focus();
           return;
         }
-        const proof = proofInput?.files?.[0];
-        if (live && proofInput && (!proof || !['image/jpeg', 'image/png'].includes(proof.type) ||
-            proof.size > maxRegistrationFileBytes)) {
-          status.textContent = 'Unggah bukti pembayaran JPG atau PNG, maksimal 1 MB.';
-          proofInput.focus();
-          return;
-        }
         const otherInput = form.querySelector<HTMLInputElement>('[name=otherDocument]');
         const other = otherInput?.files?.[0];
         if (live && other && (!['image/jpeg', 'image/png'].includes(other.type) || other.size > maxRegistrationFileBytes)) {
@@ -189,9 +240,9 @@ export async function initializeRegistrationPreview() {
             kind, token, idempotencyKey, nik: data.get('nik'), name: data.get('name'),
             email: data.get('email'), whatsapp: data.get('whatsapp'), document,
             ...(live && other ? { otherDocument: await imageBase64(other) } : {}),
-            ...(proof ? { paymentProof: await imageBase64(proof), statusToken } : {}),
+            ...(statusToken ? { statusToken } : {}),
             ...(live ? { noticeVersion, privacy: data.has('privacy'), businessName: data.get('businessName'),
-              bankAccountHolder: data.get('bankAccountHolder'), region: data.get('region'), productCategory: data.get('categoryChoice'), electricityNeed: data.get('electricityNeed'),
+              region: data.get('region'), productCategory: data.get('categoryChoice'), electricityNeed: data.get('electricityNeed'),
               productDescription: data.get('productDescription') } : {}),
             healthy: data.has('healthy'), needs: data.getAll('needs'), crewCount: Number(data.get('crewCount')),
             watts: Number(data.get('watts')),
@@ -200,26 +251,15 @@ export async function initializeRegistrationPreview() {
         const result = await response.json();
         if (response.ok && result.registrationNumber) {
           complete = true;
-          status.textContent = statusToken
-            ? `Pendaftaran tersimpan. Nomor ${result.registrationNumber}. Menunggu verifikasi pembayaran.`
-            : `Pendaftaran tersimpan. Nomor ${result.registrationNumber}. Status menunggu peninjauan.`;
           if (statusToken) {
-            try { localStorage.setItem(paymentStorageKey, statusToken); } catch { /* Receipt is still shown. */ }
-            receiptStatus.textContent = 'Menunggu verifikasi pembayaran.';
-            receipt.querySelector<HTMLElement>('.registration-payment')?.setAttribute('hidden', '');
+            showSession(result);
+            receipt.focus();
+            return;
           }
           receipt.querySelector('[data-number]')!.textContent = result.registrationNumber;
-          const fee = receipt.querySelector('[data-fee]');
-          if (fee) {
-            const amount = result.payment?.amountIdr;
-            fee.textContent = Number.isInteger(amount)
-              ? new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount)
-              : 'Biaya pendaftaran belum ditetapkan.';
-          }
           receipt.hidden = false;
           receipt.focus();
           form.hidden = true;
-          if (statusToken) return;
           try {
             const qr = await import('qrcode');
             await qr.toCanvas(receipt.querySelector('canvas'), result.registrationNumber, { width: 180 });
