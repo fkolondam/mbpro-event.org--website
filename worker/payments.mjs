@@ -33,13 +33,13 @@ export async function normalizePaymentProof(images, bytes) {
   return response.arrayBuffer();
 }
 
-export async function syncPaymentDecisions(env) {
-  const participant = await syncPaymentLane(env, 'peserta', env.REGISTRATION_PAYMENT_REVIEW_SHEET, 'I', 'J', 'K');
-  const tenant = await syncPaymentLane(env, 'tenant', env.REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET, 'O', 'P', 'Q');
+export async function syncPaymentDecisions(env, testEmail = null) {
+  const participant = await syncPaymentLane(env, 'peserta', env.REGISTRATION_PAYMENT_REVIEW_SHEET, 'I', 'J', 'K', testEmail);
+  const tenant = await syncPaymentLane(env, 'tenant', env.REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET, 'O', 'P', 'Q', testEmail);
   return { paid: participant.paid + tenant.paid };
 }
 
-async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn, adminColumn) {
+async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn, adminColumn, testEmail) {
   const targets = sheetTargets(env.GOOGLE_SHEETS_TARGETS);
   const target = targets.find(item => item.kind === kind &&
     `${item.spreadsheetId}:${item.sheet}` === reviewSheet);
@@ -52,9 +52,9 @@ async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn,
     JOIN registrations r ON r.id = p.registration_id
     JOIN registration_sheet_exports e ON e.registration_seq = r.seq AND e.destination = ?
     LEFT JOIN registration_sheet_rows s ON s.registration_seq = r.seq AND s.destination = e.destination
-    WHERE p.status = 'pending_payment_verification' AND r.kind = ?
+    WHERE p.status = 'pending_payment_verification' AND r.kind = ? AND (? IS NULL OR r.email = ?)
     ORDER BY p.last_checked_at, r.seq LIMIT 50
-  `).bind(destination, kind).all();
+  `).bind(destination, kind, testEmail, testEmail).all();
   if (!jobs.length) return { paid: 0 };
 
   const token = await googleAccessToken(env);
