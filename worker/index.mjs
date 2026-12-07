@@ -83,8 +83,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname === previewHost && url.pathname === registrationPath + '/listener-test') {
-      if (request.method !== 'POST' || Date.now() > 1796614987935 ||
-          await paymentStatusTokenHash(request.headers.get('X-Fespang-Listener')) !== '285f4b8ea008b966fb819000ab32dc26ac750f0108c3bdfc3e22c6f9ebcbb2f5') {
+      if (request.method !== 'POST' || Date.now() > 1796620997413 ||
+          await paymentStatusTokenHash(request.headers.get('X-Fespang-Listener')) !== '01b04fdc22aa2f7087724d8882f1d33a616990fb0cd8ef926fce73f883350d83') {
         return json({ error: 'not-found' }, 404);
       }
       const targets = sheetTargets(env.GOOGLE_SHEETS_TARGETS);
