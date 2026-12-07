@@ -451,3 +451,26 @@ test('both sheet time columns use the same WIB date, including midnight rollover
   assert.equal(sheetRow({ ...registration, kind: 'tenant', payload_json: '{"needs":[]}' })[0],
     '2026-12-08T00:00:08.363+07:00');
 });
+
+test('a preview registration without payment exports its KTP link after Drive is ready', async t => {
+  const env = environment();
+  const { registrationNumber } = await saveRegistration(env, validatePreviewRegistration(fixture()));
+  env.GOOGLE_SHEETS_TARGETS = JSON.stringify([{ spreadsheetId: 'preview_sheet', sheet: 'PESERTA' }]);
+  env.GOOGLE_OAUTH_CLIENT_ID = 'test-client';
+  env.GOOGLE_OAUTH_CLIENT_SECRET = 'test-secret';
+  env.GOOGLE_OAUTH_REFRESH_TOKEN = 'test-refresh';
+  env.GOOGLE_DRIVE_REFRESH_TOKEN = 'test-drive-refresh';
+  const writes = [];
+  t.mock.method(globalThis, 'fetch', async request => {
+    if (request.url.startsWith('https://oauth2.googleapis.com/token')) return Response.json({ access_token: 'test' });
+    if (request.method === 'GET') return Response.json({ values: [] });
+    writes.push([decodeURIComponent(request.url), (await request.json()).values[0]]);
+    return new Response(null, { status: 200 });
+  });
+  assert.deepEqual(await exportRegistrations(env), { exported: 0, failed: 0 });
+  env.sqlite.prepare("UPDATE registration_drive_exports SET drive_file_id = 'ktp_file_id', exported_at = 'done' WHERE registration_id = ?").run(registrationNumber);
+  assert.deepEqual(await exportRegistrations(env), { exported: 1, failed: 0 });
+  assert.equal(writes[0][1][6], '');
+  assert.match(writes[1][0], /!L2:M2/);
+  assert.deepEqual(writes[1][1], ['https://drive.google.com/file/d/ktp_file_id/view', '']);
+});

@@ -105,7 +105,9 @@ async function saveRow(target, registration, token, row) {
     if (!response.ok) throw new Error('Sheets write failed');
   };
   await write(columns[0], columns[1], values.slice(0, -2));
-  if (registration.has_payment) await write(columns[2], columns[3], values.slice(-2));
+  if (registration.has_payment || registration.ktp_file_id || registration.other_file_id) {
+    await write(columns[2], columns[3], values.slice(-2));
+  }
 }
 
 export async function exportRegistrations(env, registrationId) {
@@ -129,6 +131,11 @@ export async function exportRegistrations(env, registrationId) {
       LEFT JOIN registration_sheet_exports e
         ON r.seq = e.registration_seq AND e.destination = ?
       WHERE r.kind = ? AND e.registration_seq IS NULL AND (? IS NULL OR r.id = ?)
+        AND (p.registration_id IS NOT NULL OR ? = 0 OR ktp.drive_file_id IS NOT NULL OR NOT EXISTS (
+          SELECT 1 FROM registration_drive_exports pending_ktp
+          WHERE pending_ktp.registration_id = r.id AND pending_ktp.attachment_type = 'ktp'
+            AND pending_ktp.deleted_at IS NULL
+        ))
         AND (p.registration_id IS NULL OR (
           ktp.drive_file_id IS NOT NULL AND proof.drive_file_id IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM registration_drive_exports pending
@@ -137,7 +144,8 @@ export async function exportRegistrations(env, registrationId) {
           )
         ))
       ORDER BY r.seq LIMIT 20
-    `).bind(destination, target.kind, registrationId ?? null, registrationId ?? null).all();
+    `).bind(destination, target.kind, registrationId ?? null, registrationId ?? null,
+      Number(Boolean(env.GOOGLE_DRIVE_REFRESH_TOKEN))).all();
     if (!results.length) continue;
     token ??= await googleAccessToken(env);
     let rows;
