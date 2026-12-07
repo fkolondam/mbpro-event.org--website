@@ -48,9 +48,10 @@ async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn,
   const destination = `${target.spreadsheetId}:${target.sheet}`;
   const db = env.REGISTRATION_DB;
   const { results: jobs } = await db.prepare(`
-    SELECT r.seq, p.registration_id FROM registration_payments p
+    SELECT COALESCE(s.sheet_row, r.seq + 1) AS sheet_row, p.registration_id FROM registration_payments p
     JOIN registrations r ON r.id = p.registration_id
     JOIN registration_sheet_exports e ON e.registration_seq = r.seq AND e.destination = ?
+    LEFT JOIN registration_sheet_rows s ON s.registration_seq = r.seq AND s.destination = e.destination
     WHERE p.status = 'pending_payment_verification' AND r.kind = ?
     ORDER BY p.last_checked_at, r.seq LIMIT 50
   `).bind(destination, kind).all();
@@ -59,8 +60,8 @@ async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn,
   const token = await googleAccessToken(env);
   const query = new URLSearchParams({ valueRenderOption: 'UNFORMATTED_VALUE' });
   for (const job of jobs) {
-    query.append('ranges', `'${target.sheet}'!${idColumn}${job.seq + 1}`);
-    query.append('ranges', `'${target.sheet}'!${decisionColumn}${job.seq + 1}:${adminColumn}${job.seq + 1}`);
+    query.append('ranges', `'${target.sheet}'!${idColumn}${job.sheet_row}`);
+    query.append('ranges', `'${target.sheet}'!${decisionColumn}${job.sheet_row}:${adminColumn}${job.sheet_row}`);
   }
   const response = await fetch(new Request(
     `https://sheets.googleapis.com/v4/spreadsheets/${target.spreadsheetId}/values:batchGet?${query}`,

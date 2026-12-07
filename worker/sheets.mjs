@@ -22,6 +22,9 @@ export function sheetTargets(value) {
 }
 
 export function sheetRow(registration) {
+  const wib = new Date(new Date(registration.created_at).getTime() + 7 * 3_600_000).toISOString();
+  const timestamp = wib.replace('Z', '+07:00');
+  const time = wib.slice(11, 19);
   const driveLink = id => id ? `https://drive.google.com/file/d/${id}/view` : '';
   const proof = driveLink(registration.payment_file_id);
   const photos = [driveLink(registration.ktp_file_id), driveLink(registration.other_file_id)];
@@ -31,19 +34,59 @@ export function sheetRow(registration) {
     const electricity = electricityOptions.find(option => option.value === details.electricityNeed);
     const needs = details.needs.map(need => need === 'electricity' && electricity
       ? electricity.label : boothNeeds.find(([id]) => id === need)?.[1] ?? need);
-    return [registration.created_at, details.businessName, registration.full_name, registration.whatsapp,
+    return [timestamp, details.businessName, registration.full_name, registration.whatsapp,
       details.region, details.productCategory, details.productDescription, details.bankAccountHolder ?? '',
       proof, initialStatus, registration.email, details.crewCount, needs.join(', '), details.watts ?? '', registration.id, ...photos];
   }
-  const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit',
-    minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date(registration.created_at));
-  return [registration.created_at, time, registration.full_name, registration.email,
+  return [timestamp, time, registration.full_name, registration.email,
     registration.whatsapp, details.bankAccountHolder ?? '', proof, initialStatus, registration.id, ...photos];
 }
 
-async function saveRow(target, registration, token) {
-  // Reserve a dedicated tab per environment. Stable row addresses make retries idempotent.
-  const row = registration.seq + 1;
+async function readRows(target, token) {
+  const last = target.kind === 'tenant' ? 'S' : 'M';
+  const range = encodeURIComponent(`'${target.sheet}'!A2:${last}`);
+  const response = await fetch(new Request(
+    `https://sheets.googleapis.com/v4/spreadsheets/${target.spreadsheetId}/values/${range}?valueRenderOption=FORMULA`,
+    { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual', signal: AbortSignal.timeout(10000) },
+  ));
+  if (!response.ok) throw new Error('Unable to read occupied sheet rows');
+  return (await response.json()).values ?? [];
+}
+
+async function reserveRow(db, destination, registration, target, rows) {
+  const idIndex = target.kind === 'tenant' ? 14 : 8;
+  const findReservation = () => db.prepare(`
+    SELECT sheet_row FROM registration_sheet_rows WHERE destination = ? AND registration_seq = ?
+  `).bind(destination, registration.seq).first();
+  const existingIndex = rows.findIndex(row => row[idIndex] === registration.id);
+  let candidate = existingIndex === -1 ? 2 : existingIndex + 2;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const reservation = await findReservation();
+    if (reservation) {
+      const values = rows[reservation.sheet_row - 2] ?? [];
+      if (values[idIndex] !== registration.id && values.some(value => value !== '' && value != null)) {
+        throw new Error('Reserved sheet row is occupied by other data');
+      }
+      return reservation.sheet_row;
+    }
+
+    const { results } = await db.prepare('SELECT sheet_row FROM registration_sheet_rows WHERE destination = ?')
+      .bind(destination).all();
+    const reserved = new Set(results.map(row => row.sheet_row));
+    if (existingIndex >= 0 && reserved.has(candidate)) throw new Error('Existing sheet record conflicts with reservation');
+    if (existingIndex === -1) {
+      while (reserved.has(candidate) || rows[candidate - 2]?.some(value => value !== '' && value != null)) candidate++;
+    }
+
+    const saved = await db.prepare(`
+      INSERT OR IGNORE INTO registration_sheet_rows (destination, registration_seq, sheet_row) VALUES (?, ?, ?)
+    `).bind(destination, registration.seq, candidate).run();
+    if ((saved.meta?.changes ?? saved.changes) === 1) return candidate;
+  }
+  throw new Error('Unable to reserve a sheet row');
+}
+
+async function saveRow(target, registration, token, row) {
   const tenant = target.kind === 'tenant';
   const columns = tenant ? ['A', 'O', 'R', 'S'] : ['A', 'I', 'L', 'M'];
   const values = sheetRow(registration);
@@ -97,9 +140,15 @@ export async function exportRegistrations(env, registrationId) {
     `).bind(destination, target.kind, registrationId ?? null, registrationId ?? null).all();
     if (!results.length) continue;
     token ??= await googleAccessToken(env);
+    let rows;
     for (const registration of results) {
       try {
-        await saveRow(target, registration, token);
+        rows ??= await readRows(target, token);
+        const row = await reserveRow(env.REGISTRATION_DB, destination, registration, target, rows);
+        await saveRow(target, registration, token, row);
+        const idIndex = target.kind === 'tenant' ? 14 : 8;
+        rows[row - 2] ??= [];
+        rows[row - 2][idIndex] = registration.id;
         await env.REGISTRATION_DB.prepare(`
           INSERT OR IGNORE INTO registration_sheet_exports (registration_seq, destination) VALUES (?, ?)
         `).bind(registration.seq, destination).run();

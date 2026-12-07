@@ -25,6 +25,7 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0003_document_retention.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0004_registration_payments.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0005_drive_attachments.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0006_sheet_rows.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
@@ -106,6 +107,10 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
       return Response.json({ access_token: 'local-test' });
     }
     assert.equal(request.headers.get('Authorization'), 'Bearer local-test');
+    if (request.method === 'GET') {
+      const values = request.url.includes('PESERTA') ? [] : [['Catatan yang sudah ada'], [], ['Baris lama']];
+      return Response.json({ values });
+    }
     writes.push({ url: request.url, options: { method: request.method, body: await request.text() } });
     return new Response(null, { status: rejectSecond && request.url.includes('TENNANT') ? 500 : 200 });
   });
@@ -123,7 +128,7 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
   assert.match(decodeURIComponent(writes[0].url), /!A2:I2\?valueInputOption=RAW$/);
   assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A3:O3/);
   const tenantRow = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'tenant'").get();
-  assert.deepEqual(JSON.parse(writes[2].options.body).values, [[tenantRow.created_at, 'Dapur Rasa Bogor',
+  assert.deepEqual(JSON.parse(writes[2].options.body).values, [[sheetRow(tenantRow)[0], 'Dapur Rasa Bogor',
     tenantRow.full_name, tenantRow.whatsapp, 'Kabupaten Bogor', 'Pangan olahan', 'Olahan pangan lokal khas Bogor.',
     '', '', tenantRow.status, tenantRow.email, 2, 'Listrik', 500, tenantRow.id]]);
   const row = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'peserta'").get();
@@ -301,6 +306,7 @@ test('Sheets waits for all uploaded attachments and writes Drive links outside s
   const writes = [];
   t.mock.method(globalThis, 'fetch', async request => {
     if (request.url.startsWith('https://oauth2.googleapis.com/token')) return Response.json({ access_token: 'test' });
+    if (request.method === 'GET') return Response.json({ values: [] });
     writes.push([decodeURIComponent(request.url), (await request.json()).values[0]]);
     return new Response(null, { status: 200 });
   });
@@ -376,6 +382,12 @@ test('four live-mode synthetic registrations reach the expected payment states w
       }
       return new Response(null, { status: 200 });
     }
+    if (url.pathname.includes('/values/')) {
+      const [, sheet] = decodeURIComponent(url.pathname).match(/'([^']+)'!A2:/);
+      const values = Array.from({ length: 5 }, (_, index) => Array.from({ length: 19 }, (_, column) =>
+        cells.get(`'${sheet}'!${String.fromCharCode(65 + column)}${index + 2}`) ?? ''));
+      return Response.json({ values });
+    }
     return Response.json({ valueRanges: url.searchParams.getAll('ranges').map(range => ({
       values: [range.split(':').map((part, index) => cells.get(index ? range.split('!')[0] + '!' + part : part))],
     })) });
@@ -401,7 +413,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
     assert.equal(receipt.status, 'pending_payment_verification');
     await Promise.all(tasks);
     const sheet = kind === 'peserta' ? 'PESERTA' : 'TENNANT';
-    const row = index + 2;
+    const row = index % 2 + 2;
     const slot = column => `'${sheet}'!${column}${row}`;
     assert.equal(cells.get(slot(kind === 'peserta' ? 'I' : 'O')), receipt.registrationNumber);
     for (const [column, type] of kind === 'peserta' ? [['G', 'payment'], ['L', 'ktp'], ['M', 'other']]
@@ -429,4 +441,13 @@ test('four live-mode synthetic registrations reach the expected payment states w
   }
   assert.equal(drive.size, 12);
   assert.equal(watermarks, 4);
+});
+
+test('both sheet time columns use the same WIB date, including midnight rollover', () => {
+  const registration = {
+    kind: 'peserta', created_at: '2026-12-07T17:00:08.363Z', payload_json: '{}',
+  };
+  assert.deepEqual(sheetRow(registration).slice(0, 2), ['2026-12-08T00:00:08.363+07:00', '00:00:08']);
+  assert.equal(sheetRow({ ...registration, kind: 'tenant', payload_json: '{"needs":[]}' })[0],
+    '2026-12-08T00:00:08.363+07:00');
 });
