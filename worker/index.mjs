@@ -1,4 +1,3 @@
-import { approvePilotPayments, clearPreviousPilotData, pilotEnvironment } from './registration-pilot.mjs';
 import { paymentStatusTokenHash, staffCanReadProof, syncPaymentDecisions, transferDetails } from './payments.mjs';
 import { maxEncodedRegistrationFile } from './registration-limits.mjs';
 import { registrationPath, saveRegistration, validateLiveRegistration, validatePreviewRegistration } from './registrations.mjs';
@@ -82,27 +81,8 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const pilot = url.hostname === previewHost && request.headers.has('X-Fespang-Pilot')
-      ? await pilotEnvironment(request, env) : null;
-    if (pilot) env = pilot;
-    if (pilot && request.method === 'POST' && url.pathname === registrationPath + '/pilot-clear') {
-      try {
-        const body = await readPayload(request, 256);
-        return json(await clearPreviousPilotData(env, body?.scope));
-      } catch (error) {
-        return json({ error: error instanceof Error ? error.message : 'pilot-cleanup-failed' }, 503);
-      }
-    }
-    if (url.pathname === registrationPath + '/pilot-review' && pilot && request.method === 'POST') {
-      try {
-        const body = await readPayload(request, 512);
-        return json(await approvePilotPayments(env, body?.ids));
-      } catch {
-        return json({ error: 'pilot-sync-failed' }, 503);
-      }
-    }
     if (url.pathname === registrationPath + '/payment-status') {
-      if ((!pilot && url.hostname !== 'mbpro-event.org') || request.method !== 'GET' || !env.REGISTRATION_DB) {
+      if (url.hostname !== 'mbpro-event.org' || request.method !== 'GET' || !env.REGISTRATION_DB) {
         return json({ error: 'not-found' }, 404);
       }
       const hash = await paymentStatusTokenHash(request.headers.get('Authorization')?.replace(/^Bearer /, ''));
@@ -131,7 +111,7 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
-    const live = pilot ? previewKeys(url.hostname, env) : liveKeys(url.hostname, env);
+    const live = liveKeys(url.hostname, env);
     const keys = live ?? previewKeys(url.hostname, env);
     if (live && url.pathname === verifyPath) return json({ error: 'preview-unavailable' }, 404);
     if (!keys) return json({ error: 'preview-unavailable' }, 404);
@@ -141,14 +121,14 @@ export default {
     }
     const hasStorage = Boolean(env.REGISTRATION_DB && env.REGISTRATION_DOCUMENTS);
     if (url.pathname === configPath) {
-      const open = hasStorage && (!live || pilot || Date.now() < documentCutoff(env) - 120_000);
+      const open = hasStorage && (!live || Date.now() < documentCutoff(env) - 120_000);
       return json({ sitekey: keys.sitekey, ...(open ? { registration: true } : {}),
         ...(live && open ? { live: true, transfers: { peserta: transferDetails(env), tenant: transferDetails(env, 'tenant') }, notice: env.REGISTRATION_NOTICE, noticeVersion: env.REGISTRATION_NOTICE_VERSION } : {}) });
     }
     if ((registration || exportRequest) && !hasStorage) return json({ error: 'storage-unavailable' }, 503);
     if (exportRequest) {
       const secret = env.REGISTRATION_EXPORT_KEY;
-      if (!pilot && (!secret || secret.length < 32 || request.headers.get('Authorization') !== `Bearer ${secret}`)) {
+      if (!secret || secret.length < 32 || request.headers.get('Authorization') !== `Bearer ${secret}`) {
         return json({ error: 'forbidden' }, 403);
       }
       try {
@@ -170,10 +150,6 @@ export default {
     }
 
     const payload = await readPayload(request, live ? 3 * maxEncodedRegistrationFile + 8192 : 4096);
-    if (pilot && registration && (payload?.email !== 'fespang-pilot@example.invalid' ||
-        !/^990000000000[0-9]{4}$/.test(payload?.nik ?? '') || !/^UJI E2E /.test(payload?.name ?? ''))) {
-      return json({ error: 'synthetic-data-only' }, 400);
-    }
     const token = payload?.token;
     const record = live
       ? validateLiveRegistration(payload, env.REGISTRATION_NOTICE_VERSION)
