@@ -141,7 +141,7 @@ test('Drive copies private attachments to the correct folders, and reconciles a 
   const source = fixture();
   const participant = await saveRegistration(env, validatePreviewRegistration(source));
   const tenant = await saveRegistration(env, validatePreviewRegistration(fixture('tenant')));
-  assert.equal(attachmentFilename(' A / B ', source.nik), `A_B_${source.nik}_KTP.png`);
+  assert.equal(attachmentFilename(participant.registrationNumber, ' A / B ', 'ktp'), `${participant.registrationNumber}__A_B__01-KTP.png`);
 
   let nextId = 0;
   const uploads = new Map();
@@ -177,7 +177,7 @@ test('Drive copies private attachments to the correct folders, and reconciles a 
   for (const value of uploads.values()) {
     const isParticipant = value.appProperties.registrationId === participant.registrationNumber;
     assert.deepEqual(value.parents, [isParticipant ? 'folder_peserta' : 'folder_tenant']);
-    assert.match(value.name, /_0000000000123456_KTP\.png$/);
+    assert.equal(value.name, attachmentFilename(value.appProperties.registrationId, isParticipant ? 'Nara Pratama' : 'Ardi Santosa', 'ktp'));
   }
   assert.deepEqual(await exportDocuments(env), { exported: 0, failed: 0 });
 });

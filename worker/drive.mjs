@@ -4,12 +4,15 @@ const api = 'https://www.googleapis.com/drive/v3';
 const folderMime = 'application/vnd.google-apps.folder';
 const validId = /^[\w-]{10,200}$/;
 
-export function attachmentFilename(name, nik) {
-  if (!/^\d{16}$/.test(nik)) throw new Error('Invalid NIK');
-  const safeName = name.normalize('NFKC').replace(/[^\p{L}\p{N} .-]+/gu, ' ')
-    .trim().replace(/\s+/g, '_').slice(0, 90);
-  if (!safeName) throw new Error('Missing registration name');
-  return `${safeName}_${nik}_KTP.png`;
+const attachmentLabels = { ktp: '01-KTP', payment: '02-BUKTI-PEMBAYARAN', other: '03-DOK-LAIN' };
+
+export function attachmentFilename(id, name, type) {
+  if (!/^FSP-[PT]-[A-F0-9]{32}$/.test(id) || !Object.hasOwn(attachmentLabels, type)) {
+    throw new Error('Invalid attachment identity');
+  }
+  const safeName = name.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '_')
+    .replace(/^_+|_+$/g, '').slice(0, 64) || 'Pendaftar';
+  return `${id}__${safeName}__${attachmentLabels[type]}.png`;
 }
 
 export function driveFolders(env) {
@@ -56,13 +59,7 @@ async function verifyFolder(folderId, token) {
 }
 
 async function createCopy(job, folderId, file, token) {
-  const name = decodeURIComponent(file.customMetadata?.driveFilename ?? '');
-  const validName = job.attachment_type === 'ktp'
-    ? /^[\p{L}\p{N}_.-]+_\d{16}_KTP\.png$/u.test(name)
-    : name === `${job.registration_id}_${job.attachment_type}.png`;
-  if (!validName) {
-    throw new Error('Missing document filename');
-  }
+  const name = attachmentFilename(job.registration_id, job.full_name, job.attachment_type);
   const boundary = `fespang_${crypto.randomUUID()}`;
   const metadata = { id: job.drive_file_id, name, parents: [folderId], mimeType: 'image/png',
     appProperties: { registrationId: job.registration_id, attachmentType: job.attachment_type } };
@@ -111,7 +108,7 @@ export async function exportDocuments(env, registrationId = null) {
   if (!folders) return { exported: 0, failed: 0 };
   const db = env.REGISTRATION_DB;
   const { results: jobs } = await db.prepare(`
-    SELECT e.registration_id, e.attachment_type, e.drive_file_id, e.folder_id, r.kind,
+    SELECT e.registration_id, e.attachment_type, e.drive_file_id, e.folder_id, r.kind, r.full_name,
       COALESCE(e.object_key, r.document_key) AS document_key
     FROM registration_drive_exports e JOIN registrations r ON r.id = e.registration_id
     WHERE e.exported_at IS NULL AND e.deleted_at IS NULL AND (? IS NULL OR e.registration_id = ?)

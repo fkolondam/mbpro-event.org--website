@@ -121,12 +121,12 @@ export async function saveRegistration(env, record, ctx) {
     for (const [key, bytes, type] of files) {
       if (bytes) await env.REGISTRATION_DOCUMENTS.put(key, bytes, {
         httpMetadata: { contentType: 'image/png' },
-        customMetadata: { driveFilename: `${id}_${type}.png` },
+        customMetadata: { driveFilename: attachmentFilename(id, record.name, type) },
       });
     }
     await env.REGISTRATION_DOCUMENTS.put(documentKey, document,
       { httpMetadata: { contentType: 'image/png' },
-        customMetadata: { driveFilename: encodeURIComponent(attachmentFilename(record.name, record.nik)) } });
+        customMetadata: { driveFilename: attachmentFilename(id, record.name, 'ktp') } });
     canCopyDocument = true;
     await db.prepare(`
       INSERT INTO registrations (event, kind, id, nik_fingerprint, full_name, email, whatsapp, payload_json, document_key, status)
