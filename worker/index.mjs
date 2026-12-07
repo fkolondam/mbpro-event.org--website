@@ -1,4 +1,3 @@
-import { auditRegistrationSheets } from './registration-sheet-audit.mjs';
 import { paymentStatusTokenHash, staffCanReadProof, syncPaymentDecisions, transferDetails } from './payments.mjs';
 import { maxEncodedRegistrationFile } from './registration-limits.mjs';
 import { registrationPath, saveRegistration, validateLiveRegistration, validatePreviewRegistration } from './registrations.mjs';
@@ -82,9 +81,6 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.hostname === previewHost && url.pathname === registrationPath + '/audit-sheet') {
-      return auditRegistrationSheets(request, env);
-    }
     if (url.pathname === registrationPath + '/payment-status') {
       if (url.hostname !== 'mbpro-event.org' || request.method !== 'GET' || !env.REGISTRATION_DB) {
         return json({ error: 'not-found' }, 404);
