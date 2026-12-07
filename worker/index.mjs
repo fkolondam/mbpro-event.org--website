@@ -1,3 +1,4 @@
+import { sheetTargets } from './sheets.mjs';
 import { paymentStatusTokenHash, staffCanReadProof, syncPaymentDecisions, transferDetails } from './payments.mjs';
 import { maxEncodedRegistrationFile } from './registration-limits.mjs';
 import { registrationPath, saveRegistration, validateLiveRegistration, validatePreviewRegistration } from './registrations.mjs';
@@ -81,6 +82,25 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.hostname === previewHost && url.pathname === registrationPath + '/listener-test') {
+      if (request.method !== 'POST' || Date.now() > 1796621996334 ||
+          await paymentStatusTokenHash(request.headers.get('X-Fespang-Listener')) !== '074e01442355412b762aced616d908b65837840f1250ad6feab4b93d78cbf7af') {
+        return json({ error: 'not-found' }, 404);
+      }
+      const targets = sheetTargets(env.GOOGLE_SHEETS_TARGETS);
+      const destination = kind => {
+        const target = targets.find(t => t.kind === kind);
+        return target && `${target.spreadsheetId}:${target.sheet}`;
+      };
+      try {
+        return json(await syncPaymentDecisions({ ...env,
+          REGISTRATION_PAYMENT_REVIEW_SHEET: destination('peserta'),
+          REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET: destination('tenant'),
+        }, 'fespang-listener-test@example.invalid'));
+      } catch {
+        return json({ error: 'listener-failed' }, 503);
+      }
+    }
     if (url.pathname === registrationPath + '/payment-status') {
       if (url.hostname !== 'mbpro-event.org' || request.method !== 'GET' || !env.REGISTRATION_DB) {
         return json({ error: 'not-found' }, 404);
