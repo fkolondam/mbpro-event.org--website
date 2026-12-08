@@ -383,6 +383,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
   });
   const mail = [];
   env.REGISTRATION_SEND_CARD_EMAILS = 'true';
+  env.REGISTRATION_CARD_STAFF_RECIPIENTS = ' Staff-One@example.invalid, staff-two@example.invalid ';
   env.REGISTRATION_CARD_MAIL = { async send(message) {
     mail.push(message);
     return { messageId: `fixture-${mail.length}` };
@@ -544,7 +545,11 @@ test('four live-mode synthetic registrations reach the expected payment states w
   assert.equal(issued.length, 2);
   assert.equal(mail.length, 2);
   for (const message of mail) {
-    assert.ok(message.text.split("\n").includes(`Email ditujukan ke pendaftar : ${message.to}`));
+    const registration = env.sqlite.prepare('SELECT email FROM registrations WHERE id=?')
+      .get(message.subject.match(/\(([^)]+)\)$/)[1]);
+    assert.deepEqual(message.to, ['staff-one@example.invalid', 'staff-two@example.invalid']);
+    assert.ok(!message.to.includes(registration.email));
+    assert.ok(message.text.split('\n').includes(`Email ditujukan ke pendaftar : ${registration.email}`));
     assert.equal(message.from.email, 'info-fespang2026@mbpro-event.org');
     assert.equal(message.attachments.length, 2);
     for (const attachment of message.attachments) {
