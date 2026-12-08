@@ -4,7 +4,7 @@ import { festival, asset } from './event';
 interface Props { title: string; description: string; robots?: string; canonical?: string; structuredData?: Record<string, unknown>; }
 const { title, description, robots = 'index, follow', canonical = Astro.url.pathname, structuredData } = Astro.props;
 const canonicalUrl = new URL(canonical, Astro.site);
-const image = new URL(asset('event-poster.webp'), Astro.site);
+const image = new URL(asset('event-poster-alun-alun.webp'), Astro.site);
 const jsonLd = structuredData ? JSON.stringify(structuredData).replace(/</g, '\\u003c') : undefined;
 ---
 <!doctype html>

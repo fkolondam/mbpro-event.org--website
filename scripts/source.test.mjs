@@ -93,7 +93,7 @@ test('catalogue imports its styles and supports a single event without legacy ro
 test('alpha3 feedback composition retains semantic journey and dedicated dodol illustration',()=>{
  for(const name of ['Participation']) assert.doesNotMatch(read(`${feature}/components/${name}.astro`),/ref-(?:journey|dodol|gow|umkm)/);
  assert.match(read(`${feature}/components/EventJourney.astro`),/<ol class="journey-trail">/);
- assert.match(read(`${feature}/components/DodolFeature.astro`),/feature-r08-dodol\.webp/);
+ assert.match(read(`${feature}/components/DodolFeature.astro`),/feature-r08-dodol-alun-alun\.webp/);
  const footer=read(`${feature}/components/FestivalFooter.astro`);assert.match(footer,/40_logo_mp_kucing_oranye[\s\S]*Presented by[\s\S]*39_logo_mb_production[\s\S]*Collaboration with/);
 });
 
@@ -101,22 +101,23 @@ test('alpha3 feedback composition retains semantic journey and dedicated dodol i
 test('refinement 08 uses thirteen independent reconstruction candidates',()=>{
  const card=read(`${feature}/components/JourneyCard.astro`);
  assert.doesNotMatch(card,/ref-journey-/);
- for(let i=1;i<=8;i++){const name=`journey-r08-${String(i).padStart(2,'0')}.webp`;assert.ok(card.includes(name));assert.ok(exists(path.join(assets,name)));}
+ for(let i=1;i<=8;i++){const name=`journey-r08-${String(i).padStart(2,'0')}-alun-alun.webp`;assert.ok(card.includes(name));assert.ok(exists(path.join(assets,name)));}
  assert.match(read(`${feature}/components/EventJourney.astro`),/bukan dokumentasi acara/);
  const editorial=read(`${feature}/content.ts`);
- for(const n of ['pelestarian','pemberdayaan','perempuan','kebanggaan']){const f='editorial-r08-'+n+'.webp';assert.ok(editorial.includes(f));assert.ok(exists(path.join(assets,f)));}
- assert.ok(exists(path.join(assets,'feature-r08-dodol.webp')));
+ for(const n of ['pelestarian','pemberdayaan','perempuan','kebanggaan']){const f='editorial-r08-'+n+(n==='pelestarian' ? '' : '-alun-alun')+'.webp';assert.ok(editorial.includes(f));assert.ok(exists(path.join(assets,f)));}
+ assert.ok(exists(path.join(assets,'feature-r08-dodol-alun-alun.webp')));
 });
 test('refinement 09 preserves official labels and composes the prize gallery and participation',()=>{
  const prize=read(`${feature}/components/PrizeAndProgram.astro`);
  assert.match(prize,/class="panel prize-stage"/);
  assert.match(prize,/prizes.map/);
  const participation=read(`${feature}/components/Participation.astro`);
- assert.match(participation,/participation-r09e-peserta\.webp/);
- assert.match(participation,/participation-r09e-tenant\.webp/);
+ assert.match(participation,/participation-r09e-peserta-alun-alun\.webp/);
+ assert.match(participation,/participation-r09e-tenant-alun-alun\.webp/);
  assert.match(participation,/bukan dokumentasi/);
  const footer=read(`${feature}/components/FestivalFooter.astro`);
  assert.match(footer,/stadium-scene/);
+ assert.match(footer,/alun-alun-kab-bogor-footer\.svg/);
  assert.match(footer,/08111151984/);
 });
 
@@ -135,7 +136,7 @@ test('refinement 09F uses the original brush, one ribbon and the shared Dodol ph
  assert.equal([...home.matchAll(/ornament-r09e-ribbon\.webp/g)].length, 1);
  for (const file of [`${feature}/components/DodolFeature.astro`, `${pageRoot}/dodol-tenjo/index.astro`]) {
   assert.match(read(file), /class="feature-photo dodol-feature-photo"/);
-  assert.match(read(file), /feature-r08-dodol\.webp/);
+  assert.match(read(file), /feature-r08-dodol-alun-alun\.webp/);
  }
 });
 

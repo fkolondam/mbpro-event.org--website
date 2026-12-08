@@ -16,9 +16,9 @@ export const programHighlights = [
 ];
 export const narratives = [
   { title: 'Pelestarian', description: 'Mengangkat kuliner tradisional sebagai warisan pangan daerah.', icon: 'leaf.svg', photo: 'editorial-r08-pelestarian.webp', tone: 'green' },
-  { title: 'Pemberdayaan', description: 'Membuka ruang promosi dan kolaborasi bagi UMKM pangan.', icon: 'store.svg', photo: 'editorial-r08-pemberdayaan.webp', tone: 'maroon' },
-  { title: 'Peran perempuan', description: 'Mengapresiasi kontribusi perempuan, GOW dan PKK.', icon: 'people.svg', photo: 'editorial-r08-perempuan.webp', tone: 'gold' },
-  { title: 'Kebanggaan daerah', description: 'Menghadirkan atraksi pangan dengan potensi daya tarik nasional. Ilustrasi aspirasi, bukan hasil rekor.', icon: 'trophy.svg', photo: 'editorial-r08-kebanggaan.webp', tone: 'green' },
+  { title: 'Pemberdayaan', description: 'Membuka ruang promosi dan kolaborasi bagi UMKM pangan.', icon: 'store.svg', photo: 'editorial-r08-pemberdayaan-alun-alun.webp', tone: 'maroon' },
+  { title: 'Peran perempuan', description: 'Mengapresiasi kontribusi perempuan, GOW dan PKK.', icon: 'people.svg', photo: 'editorial-r08-perempuan-alun-alun.webp', tone: 'gold' },
+  { title: 'Kebanggaan daerah', description: 'Menghadirkan atraksi pangan dengan potensi daya tarik nasional. Ilustrasi aspirasi, bukan hasil rekor.', icon: 'trophy.svg', photo: 'editorial-r08-kebanggaan-alun-alun.webp', tone: 'green' },
 ];
 export const journey = [
   { title: 'Pembukaan', description: 'Pembukaan resmi FESPANG 2026.' },

@@ -5,4 +5,4 @@
 3. Sprint01 prototype: current web composition and interim proposal crops (`ref-*.webp`).
 4. Original MB Production Astro package: corporate design. Superseded 2026 content (roti unyil, 18 October, target numbers) has been replaced; no numbers or claims copied into the new event.
 
-Confirmed source wording: Sunday 20 December 2026, GOR Pakansari, Kabupaten Bogor; Motor Yamaha Fino; Sepeda Matik. Record is an attempt, not a verified achievement. Confirm with organizer before production: venue precision, contact, prizes, sponsorship rights, participation rules, dates/times, targets, terms and privacy.
+Venue update from the organizer on 8 December 2026: Alun-alun Kab. Bogor. The event date remains Sunday 20 December 2026. Original proposal references: Motor Yamaha Fino; Sepeda Matik. Record is an attempt, not a verified achievement. Confirm with organizer before production: venue precision, contact, prizes, sponsorship rights, participation rules, dates/times, targets, terms and privacy.

@@ -5,7 +5,7 @@ export const festival = {
   dateLabel: 'Minggu, 20 Desember 2026',
   date: '2026-12-20',
   timeZone: 'Asia/Jakarta',
-  venue: 'GOR Pakansari',
+  venue: 'Alun-alun Kab. Bogor',
   city: 'Kabupaten Bogor',
   registrationEnabled: false,
   recordStatus: 'Upaya pencatatan rekor; menunggu verifikasi resmi',
