@@ -36,7 +36,7 @@ web_path,sha256,source,review_status,notes
 /assets/fespang-2026/elegant_green_and_gold_leaf_divider.webp,bd0889c3539007399d8de6ff1544455c40794096313a860ba855790a736cd53c,FESPANG Web Sprint01 web derivatives,carried-forward,Visual QA pending
 /assets/fespang-2026/emerald_and_gold_tropical_wave_banner.webp,791bafcea626573e6b0e3a8435be4d027e231b7a97ce99f092cff3a042789420,FESPANG Web Sprint01 web derivatives,carried-forward,Visual QA pending
 /assets/fespang-2026/event-poster.webp,479e60b22909454158cbc4ac866a41579e348e2278dbcb284484afabef004163,recreated-poster.png,approved-preview,Flat preview; not a layered master
-/assets/fespang-2026/fespang-2026.ics,82b5cd45227623d0f14ac206024c97ce9126a876a4177d8f58817424597ff0ef,approved event date,implementation,All-day; time unconfirmed
+/assets/fespang-2026/fespang-2026.ics,9c216b84cb4c41b8d9bdf4ae5baccb725f6ed8931b8872995613bb246fcd3609,approved event date,implementation,All-day; time unconfirmed
 /assets/fespang-2026/frame_doorprize.webp,243aed3fb2d8b1f631da5c0a17dcffb95a99b251010127e8a577f5f44c2e315f,FESPANG Web Sprint01 web derivatives,carried-forward,Visual QA pending
 /assets/fespang-2026/frame_hadiah_utama.webp,cce1d9b92ce43d106b6dd88d935ac9c7e5b450c6786b67f430c800acc3a3c5ff,FESPANG Web Sprint01 web derivatives,carried-forward,Visual QA pending
 /assets/fespang-2026/frame_rangkaian_acara.webp,c83544a86f4fd3667a506604801f2eafed7f073220e2f867209afc1df8f86eb0,FESPANG Web Sprint01 web derivatives,carried-forward,Visual QA pending
@@ -104,3 +104,20 @@ web_path,sha256,source,review_status,notes
 /assets/fespang-2026/editorial-r08-pemberdayaan-640.webp,56a6465d42cc668fdc22af274ce2960a3bc9ac1646d158f355106bc55d20c993,editorial-r08-pemberdayaan.webp,derived,Responsive 640 px editorial artwork
 /assets/fespang-2026/editorial-r08-perempuan-640.webp,372d50d6158dc9cbbfbfa4bef349f3fc6bf834764127ed320f1ce227770f13c9,editorial-r08-perempuan.webp,derived,Responsive 640 px editorial artwork
 /assets/fespang-2026/ktp-watermark.png,3ac607a42e2efd2dfce475f0a2af388ea4bff6e443f7b733734df259913c248d,worker/ktp-watermark.mjs,production-candidate,Diagonal registration watermark overlay
+/assets/fespang-2026/alun-alun-kab-bogor-footer.svg,a45221fb93394dc1b0686e4a47ca8d1d269e9b248ec8ad44b5a9edbec08b79cf,Organizer-supplied transparent Alun-alun artwork,venue-update,Website venue revision
+/assets/fespang-2026/dodol-festival-alun-alun.webp,beb1981ddc23fcb90af618c3b88ce07bde4636a517821c6dfd968c5081209026,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/editorial-r08-kebanggaan-alun-alun.webp,416d6abc33efb80b390d43986cc06d8469bd9cc7b886b79ec64e89758e9f1383,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/editorial-r08-pemberdayaan-alun-alun.webp,bbbbdcf625786019e83510e68b2ccb594123db0b205a3d069e591acf30ff8c2b,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/editorial-r08-perempuan-alun-alun.webp,0f75ce5981a8382a639c1a76c2ba274e3514510d23a49e6ce90091d2ae70272d,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/event-poster-alun-alun.webp,b8f0111cb5bf152cfaf10425f3a7940cb7801e63c7eb7dc921ed5bbbcf2e013e,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/feature-r08-dodol-alun-alun.webp,7276190d035cc45f2fa5abcf1378469e186316da87c99bd266b3fa9e42547ffe,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/journey-r08-01-alun-alun.webp,7d83cb62ef640bdb80decf8f3222d457f0372aa6b19a346d9ac9290aa1b60c4c,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/journey-r08-02-alun-alun.webp,84f7dea9c14eb2309093223d008656e9ec03c12515e050eb1b84d2114977f4b7,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/journey-r08-03-alun-alun.webp,a08427c71e6405d8266b92ac8d1c6bcbbaf1ed099db4275c61fe0f0d52ee5a66,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/journey-r08-04-alun-alun.webp,2737dbe369a6929f10af784a76423bfcc40e397160da5c914c21bc332cbb862d,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/journey-r08-05-alun-alun.webp,1edcf8a029dd59514a15b3c1ab90b08722318e663accd148c9369c0327ccd8c3,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/journey-r08-06-alun-alun.webp,a7be1fd427c955833bab038950d97db84575bae8ce0414ca4a58a6c79cc9d3b3,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/journey-r08-07-alun-alun.webp,42156bb805815e19e0ec4fbc2605271e360f402904c59e09f482b3808f5aac5b,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/journey-r08-08-alun-alun.webp,412c300b64daf80a033a7386a0fb20e3071b4264c402e27c29e6da633f39a1d3,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/participation-r09e-peserta-alun-alun.webp,33f0f7f4e5c7591b51f32c4c81fff2e04a3f0590430aaf0abdb490d1fbed91fb,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision
+/assets/fespang-2026/participation-r09e-tenant-alun-alun.webp,c8be55fd1f6c51e5f33b9910675354c5ba66fb588576c85d25ccb69598b0df30,FESPANG artwork revised for Alun-alun Kab. Bogor,venue-update,Website venue revision

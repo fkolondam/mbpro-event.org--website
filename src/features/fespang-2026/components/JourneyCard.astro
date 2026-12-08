@@ -2,7 +2,7 @@
 import { asset } from '../event';
 interface Props { number: number; title: string; description: string; }
 const { number, title, description } = Astro.props;
-const photo = ["journey-r08-01.webp","journey-r08-02.webp","journey-r08-03.webp","journey-r08-04.webp","journey-r08-05.webp","journey-r08-06.webp","journey-r08-07.webp","journey-r08-08.webp"][number-1];
+const photo = ["journey-r08-01-alun-alun.webp","journey-r08-02-alun-alun.webp","journey-r08-03-alun-alun.webp","journey-r08-04-alun-alun.webp","journey-r08-05-alun-alun.webp","journey-r08-06-alun-alun.webp","journey-r08-07-alun-alun.webp","journey-r08-08-alun-alun.webp"][number-1];
 ---
 <li class="journey-stop">
   <div class="journey-photo"><img src={asset(photo)} alt="" loading="lazy" decoding="async"/></div>
