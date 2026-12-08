@@ -19,6 +19,7 @@
     "REGISTRATION_BANK_ACCOUNT": "0020306416",
     "REGISTRATION_BANK_HOLDER": "PT MEOW PROJECT EVENT MANAGEMENT"
   },
+  "send_email": [{ "name": "REGISTRATION_CARD_MAIL", "allowed_sender_addresses": ["info-fespang2026@mbpro-event.org"] }],
   "triggers": { "crons": ["*/5 * * * *"] },
   "images": { "binding": "REGISTRATION_IMAGES" },
   "d1_databases": [{

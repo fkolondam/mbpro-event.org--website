@@ -35,9 +35,10 @@ export async function findRegistrationSession(env, request, kind) {
   const hash = await paymentStatusTokenHash(token);
   if (!hash) return null;
   return env.REGISTRATION_DB.prepare(`
-    SELECT r.id,r.kind,r.full_name,r.email,r.whatsapp,r.payload_json,s.transfer_json,s.token_hash,p.status AS payment_status
+    SELECT r.id,r.kind,r.full_name,r.created_at,r.email,r.whatsapp,r.payload_json,s.transfer_json,s.token_hash,p.status AS payment_status,c.card_code,c.voucher_code,c.voucher_number
       FROM registration_sessions s JOIN registrations r ON r.id=s.registration_id
       LEFT JOIN registration_payments p ON p.registration_id=r.id
+      LEFT JOIN registration_cards c ON c.registration_id=r.id
       WHERE s.token_hash=? AND s.expires_at>? AND r.kind=?
   `).bind(hash, Math.floor(Date.now() / 1000), kind).first();
 }
@@ -47,7 +48,15 @@ export function publicRegistrationSession(row) {
   return { registrationNumber: row.id, name: row.full_name, email: row.email, whatsapp: row.whatsapp,
     businessName: JSON.parse(row.payload_json).businessName,
     status: row.payment_status ?? 'awaiting_payment',
-    ...(row.payment_status ? {} : { transfer }) };
+    ...(row.payment_status ? {} : { transfer }),
+    ...(row.payment_status === 'paid' && row.card_code && row.voucher_code ? {
+      cards: {
+        category: row.kind,
+        registrationCode: row.card_code,
+        voucherCode: row.voucher_code,
+        voucherNumber: row.voucher_number,
+      },
+    } : {}) };
 }
 
 export async function saveSessionProof(env, row, payload, ctx) {
@@ -75,11 +84,14 @@ export async function saveSessionProof(env, row, payload, ctx) {
     VALUES (?, ?, ?, ?, ?)
   `).bind(row.id, transfer.simulation ? 1 : transfer.amount, key, row.token_hash, holder).run();
   if ((result.meta?.changes ?? result.changes) === 0) await env.REGISTRATION_DOCUMENTS.delete(key);
-  const saved = await env.REGISTRATION_DB.prepare('SELECT status FROM registration_payments WHERE registration_id=?').bind(row.id).first();
+  const saved = await env.REGISTRATION_DB.prepare(`
+    SELECT p.status,c.card_code,c.voucher_code,c.voucher_number FROM registration_payments p
+    LEFT JOIN registration_cards c USING (registration_id) WHERE p.registration_id=?
+  `).bind(row.id).first();
   if (!saved) throw new Error('Payment proof was not saved');
   ctx?.waitUntil((async () => {
     if (env.GOOGLE_DRIVE_REFRESH_TOKEN) await exportDocuments(env, row.id);
     if (env.GOOGLE_SHEETS_TARGETS) await exportRegistrations(env, row.id);
   })().catch(() => console.warn('Payment proof export pending retry')));
-  return publicRegistrationSession({ ...row, payment_status: saved.status });
+  return publicRegistrationSession({ ...row, payment_status: saved.status, card_code: saved.card_code, voucher_code: saved.voucher_code, voucher_number: saved.voucher_number });
 }

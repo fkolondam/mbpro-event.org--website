@@ -1,3 +1,5 @@
+import { renderRegistrationCard } from './registration-card-art.mjs';
+import { archiveAndSendRegistrationCards } from './registration-card-delivery.mjs';
 import { createRegistrationSession, findRegistrationSession, publicRegistrationSession, saveSessionProof, sessionCookie } from './registration-sessions.mjs';
 import { paymentStatusTokenHash, syncPaymentDecisions, transferDetails } from './payments.mjs';
 import { maxEncodedRegistrationFile } from './registration-limits.mjs';
@@ -74,6 +76,7 @@ export default {
       await exportDocuments(env).catch(() => console.warn('Drive attachment export pending retry'));
       await exportRegistrations(env).catch(() => console.warn('Registration export pending retry'));
       await syncPaymentDecisions(env).catch(() => console.warn('Payment review sync pending retry'));
+      await archiveAndSendRegistrationCards(env).catch(() => console.warn('Registration card delivery pending retry'));
     }
     const result = await purgeExpiredDocuments(env);
     if (result.failed) console.warn('KTP retention cleanup has pending items');
@@ -81,6 +84,32 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === registrationPath + '/card.png') {
+      if (request.method !== 'GET' || !env.REGISTRATION_DB ||
+          (url.hostname !== 'mbpro-event.org' && !previewKeys(url.hostname, env))) return json({ error: 'not-found' }, 404);
+      const row = await findRegistrationSession(env, request, url.searchParams.get('kind'));
+      if (row?.payment_status !== 'paid' || !row.card_code || !row.voucher_code) return json({ error: 'not-found' }, 404);
+      const voucher = url.searchParams.get('view') === 'voucher';
+      const png = await renderRegistrationCard(env, { ...row, registration_id: row.id }, voucher);
+      return new Response(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } });
+    }
+    if (url.pathname === registrationPath + '/voucher/verify') {
+      const key = env.REGISTRATION_VOUCHER_STAFF_KEY;
+      if (request.method !== 'POST' || !env.REGISTRATION_DB || !key || key.length < 32 ||
+          (url.hostname !== 'mbpro-event.org' && !previewKeys(url.hostname, env))) return json({ error: 'not-found' }, 404);
+      if (request.headers.get('Origin') !== url.origin || request.headers.get('Authorization') !== 'Bearer ' + key) {
+        return json({ error: 'not-authorized' }, 403);
+      }
+      const payload = await readPayload(request, 256);
+      if (typeof payload?.code !== 'string' || !/^FSP26-V-[a-f0-9]{32}$/.test(payload.code)) return json({ valid: false });
+      const row = await env.REGISTRATION_DB.prepare(`
+        SELECT c.voucher_number,c.registration_id,r.kind
+        FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
+        JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
+        WHERE c.voucher_code=?
+      `).bind(payload.code).first();
+      return json(row ? { valid: true, ...row } : { valid: false });
+    }
     if (url.pathname === registrationPath + '/session' || url.pathname === registrationPath + '/payment') {
       const canAccess = url.hostname === 'mbpro-event.org' || previewKeys(url.hostname, env);
       if (!canAccess || !env.REGISTRATION_DB) return json({ error: 'not-found' }, 404);
@@ -164,17 +193,24 @@ export default {
 
     const payload = await readPayload(request, live ? 2 * maxEncodedRegistrationFile + 8192 : 4096);
     const token = payload?.token;
+    const fields = {};
     const record = live
-      ? validateLiveRegistration(payload, env.REGISTRATION_NOTICE_VERSION)
+      ? validateLiveRegistration(payload, env.REGISTRATION_NOTICE_VERSION, fields)
       : registration ? validatePreviewRegistration(payload) : null;
-    if (registration && !record) return json({ error: live ? 'invalid-registration-data' : 'invalid-preview-data' }, 400);
+    if (registration && !record) {
+      return json({
+        error: live ? 'invalid-registration-data' : 'invalid-preview-data',
+        ...(live ? { fields } : {}),
+        challengeUsed: false,
+      }, 400);
+    }
     const sessionToken = record ? payload.statusToken : null;
     if ((live && record || sessionToken != null) && !/^[a-f0-9]{64}$/.test(sessionToken ?? '')) {
-      return json({ error: 'invalid-session-token' }, 400);
+      return json({ error: 'invalid-session-token', challengeUsed: false }, 400);
     }
     const action = record?.kind ?? payload?.action;
     if (typeof token !== 'string' || !token.trim() || token.length > 2048 || !actions.has(action)) {
-      return json({ error: 'invalid-request' }, 400);
+      return json({ error: 'invalid-request', challengeUsed: false }, 400);
     }
 
     try {

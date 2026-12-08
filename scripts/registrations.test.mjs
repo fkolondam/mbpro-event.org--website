@@ -28,6 +28,7 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0006_sheet_rows.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0007_registration_sessions.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0008_registration_numbers.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0010_registration_cards.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
@@ -36,7 +37,7 @@ function environment() {
       return { bind(...args) {
         return {
           first: async () => statement.get(...args),
-          run: async () => statement.run(...args),
+          run: async () => statement.run(...args.map(value => value instanceof ArrayBuffer ? new Uint8Array(value) : value)),
           all: async () => ({ results: statement.all(...args) }),
         };
       } };
@@ -261,6 +262,14 @@ test('live registration requires the current privacy notice and accepts real ten
   });
   const result = validateLiveRegistration(payload, 'v1');
   assert.ok(result.documentBytes instanceof Uint8Array);
+  assert.equal(validateLiveRegistration({ ...payload, whatsapp: '+62 (812) 3456-7890' }, 'v1').whatsapp, '+6281234567890');
+  const errors = {};
+  assert.equal(validateLiveRegistration({ ...payload, whatsapp: '0812x', email: 'wrong', privacy: false }, 'v1', errors), null);
+  assert.deepEqual(errors, { privacy: 'required', email: 'invalid', whatsapp: 'invalid' });
+  assert.ok(validateLiveRegistration({ ...payload, productDescription: 'Dodol\nKeripik' }, 'v1'));
+  const invalidImage = {};
+  assert.equal(validateLiveRegistration({ ...payload, document: Buffer.alloc(64).toString('base64') }, 'v1', invalidImage), null);
+  assert.deepEqual(invalidImage, { document: 'invalid' });
   assert.equal(result.details.businessName, 'Usaha pengujian');
   assert.equal(result.details.noticeVersion, 'v1');
   assert.equal(validateLiveRegistration(payload, 'v2'), null);
@@ -273,7 +282,11 @@ test('live upload accepts exactly 1 MiB and rejects the next byte', () => {
   const payload = fixture('peserta', {
     nik: '3201011010100001', privacy: true, noticeVersion: 'v1', bankAccountHolder: 'Nama Pengujian',
   });
-  const document = size => Buffer.alloc(size).toString('base64');
+  const document = size => {
+    const bytes = Buffer.alloc(size);
+    Buffer.from(sampleKtp, 'base64').copy(bytes);
+    return bytes.toString('base64');
+  };
   assert.equal(validateLiveRegistration({ ...payload, document: document(maxRegistrationFileBytes) }, 'v1')
     ?.documentBytes.length, maxRegistrationFileBytes);
   assert.equal(validateLiveRegistration({ ...payload, document: document(maxRegistrationFileBytes + 1) }, 'v1'), null);
@@ -360,9 +373,22 @@ test('four live-mode synthetic registrations reach the expected payment states w
     ]),
     REGISTRATION_PAYMENT_REVIEW_SHEET: 'integration_test:PESERTA',
     REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET: 'integration_test:TENNANT',
-    ASSETS: { fetch: async () => new Response(Buffer.from(sampleKtp, 'base64')) },
+    ASSETS: { fetch: async request => {
+      const path = new URL(request.url).pathname;
+      const cardAsset = ['/assets/fespang-2026/DejaVuSans.ttf', '/assets/fespang-2026/registration-card-watermark.png'].includes(path);
+      return new Response(cardAsset
+        ? readFileSync(new URL('../public' + path, import.meta.url))
+        : Buffer.from(sampleKtp, 'base64'));
+    } },
   });
+  const mail = [];
+  env.REGISTRATION_SEND_CARD_EMAILS = 'true';
+  env.REGISTRATION_CARD_MAIL = { async send(message) {
+    mail.push(message);
+    return { messageId: `fixture-${mail.length}` };
+  } };
   let watermarks = 0;
+  let challengeChecks = 0;
   const image = {
     transform() { return image; },
     draw() { watermarks++; return image; },
@@ -377,6 +403,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
   t.mock.method(globalThis, 'fetch', async request => {
     const url = new URL(request.url);
     if (url.hostname === 'challenges.cloudflare.com') {
+      challengeChecks++;
       const { response } = await request.json();
       return Response.json({ success: true, hostname: 'mbpro-event.org', action: response });
     }
@@ -427,6 +454,18 @@ test('four live-mode synthetic registrations reach the expected payment states w
       productDescription: 'Produk uji',
     });
     const tasks = [];
+    if (index === 0) {
+      const invalid = await worker.fetch(new Request(path, {
+        method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, whatsapp: 'invalid' }),
+      }), env);
+      assert.equal(invalid.status, 400);
+      assert.deepEqual(await invalid.json(), {
+        error: 'invalid-registration-data', fields: { whatsapp: 'invalid' }, challengeUsed: false,
+      });
+      assert.equal(watermarks, 0);
+      assert.equal(challengeChecks, 0);
+    }
     const response = await worker.fetch(new Request(path, {
       method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -462,6 +501,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
     await Promise.all(proofTasks);
     const reopened = await (await open()).json();
     assert.equal(reopened.status, 'pending_payment_verification');
+    assert.equal(reopened.cards, undefined);
     assert.equal(reopened.transfer, undefined);
     assert.equal((await upload()).status, 200);
     assert.equal(cells.get(slot(statusColumn)), 'Pembayaran menunggu verifikasi');
@@ -489,8 +529,35 @@ test('four live-mode synthetic registrations reach the expected payment states w
       headers: { Cookie: record.cookie },
     }), env);
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).status, record.expected);
+    const session = await response.json();
+    assert.equal(session.status, record.expected);
+    if (record.expected === 'paid') {
+      assert.match(session.cards.registrationCode, /^FSP26-C-[a-f0-9]{32}$/);
+      assert.match(session.cards.voucherCode, /^FSP26-V-[a-f0-9]{32}$/);
+      assert.equal(session.cards.category, record.kind);
+      assert.match(session.cards.voucherNumber, /^FSP-V-/);
+    } else {
+      assert.equal(session.cards, undefined);
+    }
   }
+  const issued = env.sqlite.prepare('SELECT * FROM registration_cards ORDER BY registration_id').all();
+  assert.equal(issued.length, 2);
+  assert.equal(mail.length, 2);
+  for (const message of mail) {
+    assert.ok(message.text.split("\n").includes(`Email ditujukan ke pendaftar : ${message.to}`));
+    assert.equal(message.from.email, 'info-fespang2026@mbpro-event.org');
+    assert.equal(message.attachments.length, 2);
+    for (const attachment of message.attachments) {
+      assert.deepEqual([...new Uint8Array(attachment.content, 0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+      const png = new DataView(attachment.content);
+      assert.equal(png.getUint32(16), 960);
+      assert.equal(png.getUint32(20), 540);
+    }
+  }
+  assert.ok(issued.every(row => row.card_qr_png?.length && row.voucher_qr_png?.length && row.mail_message_id));
+  await worker.scheduled({}, env);
+  assert.deepEqual(env.sqlite.prepare('SELECT * FROM registration_cards ORDER BY registration_id').all(), issued);
+  assert.equal(mail.length, 2);
   assert.equal(drive.size, 12);
   assert.equal(watermarks, 4);
 });

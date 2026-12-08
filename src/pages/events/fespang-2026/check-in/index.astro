@@ -1,8 +1,63 @@
 ---
 import Subpage from "../../../../features/fespang-2026/components/Subpage.astro";
-import { asset, url } from "../../../../features/fespang-2026/event";
-
 ---
-<Subpage title="Check-in Festival" description="Check-in akan menggunakan tiket yang telah diterbitkan setelah registrasi terverifikasi." privatePage>
-<div class="status-notice"><strong>Layanan belum aktif.</strong> Check-in akan menggunakan tiket yang telah diterbitkan setelah registrasi terverifikasi. Tidak ada data, tiket atau QR produksi pada halaman statis ini.</div><p><a href={url()}>Kembali ke festival</a></p>
+
+<Subpage title="Validasi Voucher Undian" description="Panitia memeriksa voucher FESPANG 2026 dari foto QR." privatePage>
+  <form id="voucher-verification">
+    <p>Foto QR dengan kamera atau pilih gambar kartu voucher yang sudah diunduh.</p>
+    <p><label for="staff-key">Kunci akses panitia</label><br /><input id="staff-key" type="password" required autocomplete="off" /></p>
+    <p><label for="voucher-image">Foto QR voucher</label><br /><input id="voucher-image" type="file" accept="image/*" capture="environment" required /></p>
+    <button type="submit">Periksa voucher</button>
+    <p id="voucher-result" role="status" aria-live="polite"></p>
+  </form>
 </Subpage>
+
+<script>
+  import jsQR from 'jsqr';
+
+  const form = document.querySelector<HTMLFormElement>('#voucher-verification')!;
+  const key = document.querySelector<HTMLInputElement>('#staff-key')!;
+  const image = document.querySelector<HTMLInputElement>('#voucher-image')!;
+  const result = document.querySelector<HTMLElement>('#voucher-result')!;
+  const button = form.querySelector('button')!;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!image.files?.[0]) return;
+    button.disabled = true;
+    result.textContent = 'Memeriksa voucher…';
+    try {
+      const bitmap = await createImageBitmap(image.files[0]);
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d')!;
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      const qr = jsQR(pixels.data, pixels.width, pixels.height);
+      if (!qr) {
+        result.textContent = 'QR tidak terbaca. Pastikan QR utuh, terang, dan terlihat jelas.';
+        return;
+      }
+      const response = await fetch('/api/fespang/v1/registrations/voucher/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key.value },
+        body: JSON.stringify({ code: qr.data }),
+      });
+      if (response.status === 403) {
+        result.textContent = 'Kunci akses panitia tidak cocok.';
+        return;
+      }
+      if (!response.ok) throw new Error('Verifier unavailable');
+      const voucher = await response.json();
+      result.textContent = voucher.valid
+        ? `Voucher valid · ${voucher.voucher_number} · ${voucher.registration_id} · ${voucher.kind === 'tenant' ? 'Tenant UMKM' : 'Peserta Festival'}`
+        : 'Voucher tidak valid.';
+    } catch {
+      result.textContent = 'Voucher belum bisa diperiksa. Coba lagi.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
