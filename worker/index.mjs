@@ -1,3 +1,4 @@
+import { archiveAndSendRegistrationCards } from './registration-card-delivery.mjs';
 import { createRegistrationSession, findRegistrationSession, publicRegistrationSession, saveSessionProof, sessionCookie } from './registration-sessions.mjs';
 import { paymentStatusTokenHash, syncPaymentDecisions, transferDetails } from './payments.mjs';
 import { maxEncodedRegistrationFile } from './registration-limits.mjs';
@@ -74,6 +75,7 @@ export default {
       await exportDocuments(env).catch(() => console.warn('Drive attachment export pending retry'));
       await exportRegistrations(env).catch(() => console.warn('Registration export pending retry'));
       await syncPaymentDecisions(env).catch(() => console.warn('Payment review sync pending retry'));
+      await archiveAndSendRegistrationCards(env).catch(() => console.warn('Registration card delivery pending retry'));
     }
     const result = await purgeExpiredDocuments(env);
     if (result.failed) console.warn('KTP retention cleanup has pending items');
@@ -221,17 +223,4 @@ export default {
         return json({ error: 'duplicate-registration' }, 409);
       }
       const cookie = sessionCookie(record.kind, sessionToken, url.protocol === 'https:');
-      const session = await findRegistrationSession(env, new Request(url, {
-        headers: { Cookie: cookie.split(';')[0] },
-      }), record.kind);
-      ctx?.waitUntil((async () => {
-        if (env.GOOGLE_DRIVE_REFRESH_TOKEN) await exportDocuments(env, result.registrationNumber);
-        if (env.GOOGLE_SHEETS_TARGETS) await exportRegistrations(env, result.registrationNumber);
-      })().catch(() => console.warn('Registration export pending retry')));
-      return json(publicRegistrationSession(session), 201, { 'Set-Cookie': cookie });
-    } catch {
-      console.warn('Registration write failed');
-      return json({ error: 'storage-unavailable' }, 503);
-    }
-  },
-};
+      const session = await findRegistrationSession(
