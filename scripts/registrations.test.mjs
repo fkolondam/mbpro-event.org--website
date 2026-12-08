@@ -261,6 +261,14 @@ test('live registration requires the current privacy notice and accepts real ten
   });
   const result = validateLiveRegistration(payload, 'v1');
   assert.ok(result.documentBytes instanceof Uint8Array);
+  assert.equal(validateLiveRegistration({ ...payload, whatsapp: '+62 (812) 3456-7890' }, 'v1').whatsapp, '+6281234567890');
+  const errors = {};
+  assert.equal(validateLiveRegistration({ ...payload, whatsapp: '0812x', email: 'wrong', privacy: false }, 'v1', errors), null);
+  assert.deepEqual(errors, { privacy: 'required', email: 'invalid', whatsapp: 'invalid' });
+  assert.ok(validateLiveRegistration({ ...payload, productDescription: 'Dodol\nKeripik' }, 'v1'));
+  const invalidImage = {};
+  assert.equal(validateLiveRegistration({ ...payload, document: Buffer.alloc(64).toString('base64') }, 'v1', invalidImage), null);
+  assert.deepEqual(invalidImage, { document: 'invalid' });
   assert.equal(result.details.businessName, 'Usaha pengujian');
   assert.equal(result.details.noticeVersion, 'v1');
   assert.equal(validateLiveRegistration(payload, 'v2'), null);
@@ -273,7 +281,11 @@ test('live upload accepts exactly 1 MiB and rejects the next byte', () => {
   const payload = fixture('peserta', {
     nik: '3201011010100001', privacy: true, noticeVersion: 'v1', bankAccountHolder: 'Nama Pengujian',
   });
-  const document = size => Buffer.alloc(size).toString('base64');
+  const document = size => {
+    const bytes = Buffer.alloc(size);
+    Buffer.from(sampleKtp, 'base64').copy(bytes);
+    return bytes.toString('base64');
+  };
   assert.equal(validateLiveRegistration({ ...payload, document: document(maxRegistrationFileBytes) }, 'v1')
     ?.documentBytes.length, maxRegistrationFileBytes);
   assert.equal(validateLiveRegistration({ ...payload, document: document(maxRegistrationFileBytes + 1) }, 'v1'), null);
@@ -363,6 +375,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
     ASSETS: { fetch: async () => new Response(Buffer.from(sampleKtp, 'base64')) },
   });
   let watermarks = 0;
+  let challengeChecks = 0;
   const image = {
     transform() { return image; },
     draw() { watermarks++; return image; },
@@ -377,6 +390,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
   t.mock.method(globalThis, 'fetch', async request => {
     const url = new URL(request.url);
     if (url.hostname === 'challenges.cloudflare.com') {
+      challengeChecks++;
       const { response } = await request.json();
       return Response.json({ success: true, hostname: 'mbpro-event.org', action: response });
     }
@@ -427,6 +441,18 @@ test('four live-mode synthetic registrations reach the expected payment states w
       productDescription: 'Produk uji',
     });
     const tasks = [];
+    if (index === 0) {
+      const invalid = await worker.fetch(new Request(path, {
+        method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, whatsapp: 'invalid' }),
+      }), env);
+      assert.equal(invalid.status, 400);
+      assert.deepEqual(await invalid.json(), {
+        error: 'invalid-registration-data', fields: { whatsapp: 'invalid' }, challengeUsed: false,
+      });
+      assert.equal(watermarks, 0);
+      assert.equal(challengeChecks, 0);
+    }
     const response = await worker.fetch(new Request(path, {
       method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

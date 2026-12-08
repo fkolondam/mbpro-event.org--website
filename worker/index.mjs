@@ -164,17 +164,24 @@ export default {
 
     const payload = await readPayload(request, live ? 2 * maxEncodedRegistrationFile + 8192 : 4096);
     const token = payload?.token;
+    const fields = {};
     const record = live
-      ? validateLiveRegistration(payload, env.REGISTRATION_NOTICE_VERSION)
+      ? validateLiveRegistration(payload, env.REGISTRATION_NOTICE_VERSION, fields)
       : registration ? validatePreviewRegistration(payload) : null;
-    if (registration && !record) return json({ error: live ? 'invalid-registration-data' : 'invalid-preview-data' }, 400);
+    if (registration && !record) {
+      return json({
+        error: live ? 'invalid-registration-data' : 'invalid-preview-data',
+        ...(live ? { fields } : {}),
+        challengeUsed: false,
+      }, 400);
+    }
     const sessionToken = record ? payload.statusToken : null;
     if ((live && record || sessionToken != null) && !/^[a-f0-9]{64}$/.test(sessionToken ?? '')) {
-      return json({ error: 'invalid-session-token' }, 400);
+      return json({ error: 'invalid-session-token', challengeUsed: false }, 400);
     }
     const action = record?.kind ?? payload?.action;
     if (typeof token !== 'string' || !token.trim() || token.length > 2048 || !actions.has(action)) {
-      return json({ error: 'invalid-request' }, 400);
+      return json({ error: 'invalid-request', challengeUsed: false }, 400);
     }
 
     try {

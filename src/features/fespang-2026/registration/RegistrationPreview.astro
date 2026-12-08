@@ -12,11 +12,11 @@ const { kind } = Astro.props;
       <fieldset>
         <legend>{kind === 'peserta' ? 'Identitas peserta' : 'Identitas PIC tenant'}</legend>
         <div class="field-grid">
-        <label>{kind === 'tenant' ? 'Nama PIC' : 'Nama sesuai KTP'} <input name="name" value={sampleNames[kind]} readonly /></label>
+        <label>{kind === 'tenant' ? 'Nama PIC' : 'Nama sesuai KTP'} <input name="name" maxlength="120" value={sampleNames[kind]} readonly /></label>
         <label>NIK <input name="nik" inputmode="numeric" maxlength="16" pattern="0{10}[0-9]{6}" required /></label>
-        <label>Email <input type="email" name="email" value={sampleIdentity.email} readonly /></label>
+        <label>Email <input type="email" name="email" maxlength="254" value={sampleIdentity.email} readonly /></label>
         <label>Nomor WhatsApp
-          <input type="tel" name="whatsapp" value={sampleIdentity.whatsapp} aria-describedby="whatsapp-followup" readonly />
+          <input type="tel" name="whatsapp" maxlength="32" value={sampleIdentity.whatsapp} aria-describedby="whatsapp-followup" readonly />
           <small id="whatsapp-followup">Panitia {kind === 'peserta' ? 'peserta' : 'tenant'} akan menghubungi nomor ini untuk tindak lanjut.</small>
         </label>
         </div>
@@ -33,14 +33,14 @@ const { kind } = Astro.props;
           <fieldset>
             <legend>Data usaha</legend>
             <div class="field-grid">
-            <label>Nama UMKM / Brand <input name="businessName" value="Dapur Rasa Bogor" readonly /></label>
-            <label>Kota / Cabang <input name="region" value="Kabupaten Bogor" readonly /></label>
+            <label>Nama UMKM / Brand <input name="businessName" maxlength="120" value="Dapur Rasa Bogor" readonly /></label>
+            <label>Kota / Cabang <input name="region" maxlength="100" value="Kabupaten Bogor" readonly /></label>
             <label data-preview-category>Kategori UMKM <input name="productCategory" value="Pangan olahan" readonly /></label>
             <label data-live-category hidden>Kategori UMKM <select name="categoryChoice">
               <option value="">Pilih kategori</option>
               {tenantCategories.map(category => <option>{category}</option>)}
             </select></label>
-            <label class="full-field">Produk yang Dijual <textarea name="productDescription" rows="2" readonly>Olahan pangan lokal khas Bogor.</textarea></label>
+            <label class="full-field">Produk yang Dijual <textarea name="productDescription" maxlength="600" rows="2" readonly>Olahan pangan lokal khas Bogor.</textarea></label>
             </div>
           </fieldset>
         </>
@@ -108,6 +108,9 @@ const { kind } = Astro.props;
   </template>
 </section>
 <style>
+  .registration-preview :global(.registration-field-error) { display: block; color: #8d2119; font-weight: 700; }
+  .registration-preview :global(.registration-field-error[hidden]) { display: none; }
+  .registration-preview :global([aria-invalid="true"]) { outline: 2px solid #ac3328; outline-offset: 2px; }
   .registration-preview { margin-block: 24px; }
   .preview-note, small { font-size: 0.875rem; color: #504938; }
   [data-electricity][hidden], [data-live-category][hidden], [data-account-holder][hidden], fieldset[hidden] { display: none; }

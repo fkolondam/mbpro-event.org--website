@@ -13,6 +13,28 @@ function imageBase64(file: File) {
   });
 }
 
+const fieldMessages: Record<string, string> = {
+  name: 'Isi nama sesuai KTP, maksimal 120 karakter.',
+  nik: 'Masukkan 16 digit NIK. Digit pertama tidak boleh 0.',
+  email: 'Masukkan alamat email lengkap, misalnya nama@contoh.com.',
+  whatsapp: 'Masukkan nomor WhatsApp 8–16 digit, misalnya 081234567890 atau +6281234567890.',
+  document: 'Unggah foto KTP JPG atau PNG yang bisa dibuka, maksimal 1 MB.',
+  otherDocument: 'Unggah dokumen lain dalam format JPG atau PNG, maksimal 1 MB.',
+  businessName: 'Isi nama UMKM atau brand, maksimal 120 karakter.',
+  region: 'Isi kota atau cabang, maksimal 100 karakter.',
+  categoryChoice: 'Pilih kategori UMKM.',
+  productDescription: 'Isi produk yang dijual, maksimal 600 karakter.',
+  healthy: 'Centang konfirmasi kondisi kesehatan.',
+  privacy: 'Centang konfirmasi bahwa Anda telah membaca pemberitahuan privasi.',
+};
+
+async function isRegistrationImage(file: File | undefined) {
+  if (!file || file.size < 32 || file.size > maxRegistrationFileBytes) return false;
+  const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  return [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte) ||
+    (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255);
+}
+
 export async function initializeRegistrationPreview() {
   const root = document.querySelector<HTMLElement>('[data-registration-preview]');
   if (!root) return;
@@ -187,6 +209,40 @@ export async function initializeRegistrationPreview() {
       categorySelect.closest('label')!.hidden = false;
       categorySelect.required = true;
     }
+    const fieldErrors = new Map<string, { field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement; hint: HTMLElement }>();
+    for (const field of form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input[name], select[name], textarea[name]')) {
+      const label = field.closest('label');
+      if (!label || !Object.hasOwn(fieldMessages, field.name)) continue;
+      const hint = document.createElement('small');
+      hint.id = `registration-error-${kind}-${field.name}`;
+      hint.className = 'registration-field-error';
+      hint.hidden = true;
+      if (label.classList.contains('option')) label.after(hint);
+      else label.append(hint);
+      const descriptions = [field.getAttribute('aria-describedby'), hint.id].filter(Boolean);
+      field.setAttribute('aria-describedby', descriptions.join(' '));
+      fieldErrors.set(field.name, { field, hint });
+      const clear = () => {
+        hint.hidden = true;
+        field.removeAttribute('aria-invalid');
+      };
+      field.addEventListener('input', clear);
+      field.addEventListener('change', clear);
+      field.addEventListener('invalid', () => {
+        showFieldError(field.name);
+        status.textContent = 'Periksa kolom yang ditandai.';
+      });
+    }
+
+    function showFieldError(name: string, message = fieldMessages[name]) {
+      const item = fieldErrors.get(name);
+      if (!item || !message) return;
+      item.hint.textContent = message;
+      item.hint.hidden = false;
+      item.field.setAttribute('aria-invalid', 'true');
+      return item.field;
+    }
+
     let token = '';
     let busy = false;
     let complete = false;
@@ -213,17 +269,18 @@ export async function initializeRegistrationPreview() {
     });
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (busy || complete || !token || !form.reportValidity()) return;
+      if (busy || complete || !form.reportValidity()) return;
+      if (!token) { status.textContent = 'Tunggu verifikasi keamanan siap, lalu kirim lagi.'; return; }
       busy = true;
       submit.disabled = true;
       status.textContent = 'Menyimpan pendaftaran…';
-      let requestSent = false;
+      let resetChallenge = false;
       try {
         const data = new FormData(form);
         const file = documentInput.files?.[0];
-        if (live && (!file || !['image/jpeg', 'image/png'].includes(file.type) || file.size > maxRegistrationFileBytes)) {
-          status.textContent = 'Unggah foto KTP dalam format JPG atau PNG, maksimal 1 MB.';
-          documentInput.focus();
+        if (live && !await isRegistrationImage(file)) {
+          status.textContent = 'Periksa foto KTP.';
+          showFieldError('document')?.focus();
           return;
         }
         const bytes = !live && file?.size === sample.length ? new Uint8Array(await file.arrayBuffer()) : null;
@@ -234,23 +291,28 @@ export async function initializeRegistrationPreview() {
         }
         const otherInput = form.querySelector<HTMLInputElement>('[name=otherDocument]');
         const other = otherInput?.files?.[0];
-        if (live && other && (!['image/jpeg', 'image/png'].includes(other.type) || other.size > maxRegistrationFileBytes)) {
-          status.textContent = 'Foto dokumen lain harus berupa JPG atau PNG, maksimal 1 MB.';
-          otherInput!.focus();
+        if (live && other && !await isRegistrationImage(other)) {
+          status.textContent = 'Periksa foto dokumen lain.';
+          showFieldError('otherDocument')?.focus();
           return;
         }
         let document = sampleKtp;
         if (live && file) {
           document = await imageBase64(file);
         }
-        requestSent = true;
+        const otherDocument = live && other ? await imageBase64(other) : null;
+        if (!token) {
+          status.textContent = 'Verifikasi kedaluwarsa saat membaca lampiran. Tunggu verifikasi siap, lalu kirim lagi.';
+          return;
+        }
+        resetChallenge = true;
         const response = await fetch('/api/fespang/v1/registrations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             kind, token, idempotencyKey, nik: data.get('nik'), name: data.get('name'),
             email: data.get('email'), whatsapp: data.get('whatsapp'), document,
-            ...(live && other ? { otherDocument: await imageBase64(other) } : {}),
+            ...(otherDocument ? { otherDocument } : {}),
             ...(statusToken ? { statusToken } : {}),
             ...(live ? { noticeVersion, privacy: data.has('privacy'), businessName: data.get('businessName'),
               region: data.get('region'), productCategory: data.get('categoryChoice'),
@@ -259,6 +321,7 @@ export async function initializeRegistrationPreview() {
           }),
         });
         const result = await response.json();
+        resetChallenge = result.challengeUsed !== false;
         if (response.ok && result.registrationNumber) {
           complete = true;
           if (statusToken) {
@@ -289,13 +352,24 @@ export async function initializeRegistrationPreview() {
             'storage-unavailable': 'Penyimpanan sedang tidak tersedia. Coba kirim ulang formulir ini setelah verifikasi siap.',
           };
           status.textContent = errors[result.error] ?? 'Pendaftaran belum tersimpan. Periksa data dan coba lagi.';
+          if (result.fields) {
+            const invalid = [...fieldErrors.keys()].filter(name => Object.hasOwn(result.fields, name));
+            for (const name of invalid) showFieldError(name);
+            if (result.fields.notice || result.fields.form) {
+              status.textContent = 'Pengaturan formulir berubah atau sesi tidak valid. Muat ulang halaman, lalu kirim lagi.';
+            } else if (invalid.length) {
+              status.textContent = 'Periksa kolom yang ditandai.';
+            }
+            if (invalid.length) fieldErrors.get(invalid[0])!.field.focus();
+          }
         }
       } catch {
         status.textContent = 'Layanan belum tersedia. Coba lagi.';
       } finally {
         busy = false;
-        if (!complete && requestSent) {
+        if (!complete && resetChallenge) {
           token = '';
+          submit.disabled = true;
           challengeStatus.textContent = 'Memuat ulang verifikasi keamanan…';
           turnstile.reset(widget);
         } else if (!complete) {

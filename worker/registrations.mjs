@@ -1,8 +1,8 @@
 import { tenantCategories } from './registration-reference.mjs';
 import { decodePaymentProof, normalizePaymentProof } from './payments.mjs';
-import { maxEncodedRegistrationFile, maxRegistrationFileBytes } from './registration-limits.mjs';
+import { maxEncodedRegistrationFile } from './registration-limits.mjs';
 import { sampleIdentity, sampleNames, sampleKtp } from './registration-fixture.mjs';
-import { watermarkIdentityDocument } from './ktp-watermark.mjs';
+import { isRegistrationImageBytes, watermarkIdentityDocument } from './ktp-watermark.mjs';
 import { exportRegistrations } from './sheets.mjs';
 import { attachmentFilename, exportDocuments } from './drive.mjs';
 
@@ -28,37 +28,41 @@ export function validatePreviewRegistration(payload) {
   return { kind, idempotencyKey, nik, name, email, whatsapp, details };
 }
 
-export function validateLiveRegistration(payload, noticeVersion) {
-  if (!payload || !noticeVersion || payload.noticeVersion !== noticeVersion || payload.privacy !== true ||
-      !Object.hasOwn(sampleNames, payload.kind)) return null;
-  const { kind, idempotencyKey, nik, name, email, whatsapp, document, healthy } = payload;
+export function validateLiveRegistration(payload, noticeVersion, errors = {}) {
+  if (!payload || !Object.hasOwn(sampleNames, payload.kind)) return null;
+  if (!noticeVersion || payload.noticeVersion !== noticeVersion) errors.notice = 'notice-outdated';
+  if (payload.privacy !== true) errors.privacy = 'required';
+  const { kind, idempotencyKey, nik, name, document, healthy } = payload;
+  const email = typeof payload.email === 'string' ? payload.email.trim() : '';
+  const whatsapp = typeof payload.whatsapp === 'string' ? payload.whatsapp.replace(/[\s().-]/g, '') : '';
   const validText = (value, limit) => typeof value === 'string' && value.trim().length > 0 &&
     value.length <= limit && !/[\x00-\x1f\x7f]/.test(value);
-  if (typeof nik !== 'string' || !/^[1-9]\d{15}$/.test(nik) ||
-      typeof idempotencyKey !== 'string' || !/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/.test(idempotencyKey) ||
-      !validText(name, 120) || !validText(email, 254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-      typeof whatsapp !== 'string' || !/^\+?\d{8,16}$/.test(whatsapp) ||
-      typeof document !== 'string' || document.length > maxEncodedRegistrationFile) return null;
-  let documentBytes;
-  try {
-    documentBytes = Uint8Array.from(atob(document), char => char.charCodeAt(0));
-  } catch {
-    return null;
+  if (!/^[1-9]\d{15}$/.test(typeof nik === 'string' ? nik : '')) errors.nik = 'invalid';
+  if (!validText(name, 120)) errors.name = 'invalid';
+  if (!validText(email, 254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'invalid';
+  if (!/^\+?\d{8,16}$/.test(whatsapp)) errors.whatsapp = 'invalid';
+  if (typeof idempotencyKey !== 'string' ||
+      !/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/.test(idempotencyKey)) {
+    errors.form = 'invalid-session';
   }
-  if (documentBytes.length < 32 || documentBytes.length > maxRegistrationFileBytes) return null;
-
+  const documentBytes = typeof document === 'string' && document.length <= maxEncodedRegistrationFile
+    ? decodePaymentProof(document) : null;
+  if (!isRegistrationImageBytes(documentBytes)) errors.document = 'invalid';
   const details = { noticeVersion };
   if (kind === 'peserta') {
-    if (healthy !== true) return null;
+    if (healthy !== true) errors.healthy = 'required';
     details.healthy = true;
   } else {
     const { businessName, region, productCategory, productDescription } = payload;
-    if (!validText(businessName, 120) || !validText(region, 100) || !tenantCategories.includes(productCategory) ||
-        !validText(productDescription, 600)) return null;
+    if (!validText(businessName, 120)) errors.businessName = 'invalid';
+    if (!validText(region, 100)) errors.region = 'invalid';
+    if (!tenantCategories.includes(productCategory)) errors.categoryChoice = 'invalid';
+    if (!validText(typeof productDescription === 'string' ? productDescription.replace(/\r?\n/g, ' ') : productDescription, 600) || productDescription.length > 600) errors.productDescription = 'invalid';
     Object.assign(details, { businessName, region, productCategory, productDescription });
   }
   const otherBytes = payload.otherDocument ? decodePaymentProof(payload.otherDocument) : null;
-  if (payload.otherDocument && !otherBytes) return null;
+  if (payload.otherDocument && !isRegistrationImageBytes(otherBytes)) errors.otherDocument = 'invalid';
+  if (Object.keys(errors).length) return null;
   return { kind, idempotencyKey, nik, name: name.trim(), email, whatsapp, details, documentBytes, otherBytes };
 }
 

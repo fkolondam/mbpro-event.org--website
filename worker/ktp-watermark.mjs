@@ -3,13 +3,17 @@ const overlayPath = '/assets/fespang-2026/ktp-watermark.png';
 const png = [137, 80, 78, 71, 13, 10, 26, 10];
 const maxImagePixels = 20_000_000;
 
+export function isRegistrationImageBytes(bytes) {
+  return bytes instanceof Uint8Array &&
+    (png.every((byte, index) => bytes[index] === byte) ||
+      (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255));
+}
+
 export async function watermarkIdentityDocument(env, bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length > maxRegistrationFileBytes) {
     throw new Error('Invalid identity document size');
   }
-  const isPng = png.every((byte, index) => bytes[index] === byte);
-  const isJpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
-  if (!isJpeg && !isPng) throw new Error('Identity document must be PNG or JPEG');
+  if (!isRegistrationImageBytes(bytes)) throw new Error('Identity document must be PNG or JPEG');
 
   const image = new Blob([bytes]);
   const info = await env.REGISTRATION_IMAGES.info(image.stream());
