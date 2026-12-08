@@ -221,4 +221,194 @@ export async function initializeRegistrationPreview() {
       nik.pattern = '[1-9][0-9]{15}';
       documentInput.accept = 'image/jpeg,image/png';
       form.querySelector<HTMLElement>('[data-other-document]')!.hidden = false;
-      form.querySelector<HTMLElement>('[data-upload-limit]')!.hidden 
+      form.querySelector<HTMLElement>('[data-upload-limit]')!.hidden = false;
+      const noticeBlock = form.querySelector<HTMLElement>('[data-notice]')!;
+      noticeBlock.hidden = false;
+      noticeBlock.querySelector('p')!.textContent = notice;
+      noticeBlock.querySelector('input')!.required = true;
+    }
+    form.querySelector('[data-fixture]')?.addEventListener('click', () => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([sample], 'ktp-contoh.png', { type: 'image/png' }));
+      documentInput.files = transfer.files;
+    });
+    const categorySelect = form.querySelector<HTMLSelectElement>('select[name=categoryChoice]');
+    if (live && categorySelect) {
+      form.querySelector('[data-preview-category]')?.remove();
+      categorySelect.closest('label')!.hidden = false;
+      categorySelect.required = true;
+    }
+    const fieldErrors = new Map<string, { field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement; hint: HTMLElement }>();
+    for (const field of form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input[name], select[name], textarea[name]')) {
+      const label = field.closest('label');
+      if (!label || !Object.hasOwn(fieldMessages, field.name)) continue;
+      const hint = document.createElement('small');
+      hint.id = `registration-error-${kind}-${field.name}`;
+      hint.className = 'registration-field-error';
+      hint.hidden = true;
+      if (label.classList.contains('option')) label.after(hint);
+      else label.append(hint);
+      const descriptions = [field.getAttribute('aria-describedby'), hint.id].filter(Boolean);
+      field.setAttribute('aria-describedby', descriptions.join(' '));
+      fieldErrors.set(field.name, { field, hint });
+      const clear = () => {
+        hint.hidden = true;
+        field.removeAttribute('aria-invalid');
+      };
+      field.addEventListener('input', clear);
+      field.addEventListener('change', clear);
+      field.addEventListener('invalid', () => {
+        showFieldError(field.name);
+        status.textContent = 'Periksa kolom yang ditandai.';
+      });
+    }
+
+    function showFieldError(name: string, message = fieldMessages[name]) {
+      const item = fieldErrors.get(name);
+      if (!item || !message) return;
+      item.hint.textContent = message;
+      item.hint.hidden = false;
+      item.field.setAttribute('aria-invalid', 'true');
+      return item.field;
+    }
+
+    let token = '';
+    let busy = false;
+    let complete = false;
+    form.addEventListener('submit', event => event.preventDefault());
+    const turnstile = await loadTurnstile();
+    const challenge = form.querySelector<HTMLElement>('[data-challenge]')!;
+    const widget = turnstile.render(challenge, {
+      sitekey, action: kind, size: challenge.clientWidth < 300 ? 'compact' : 'flexible',
+      callback(value) {
+        token = value;
+        submit.disabled = busy || complete;
+        if (!complete) challengeStatus.textContent = 'Verifikasi keamanan siap.';
+      },
+      'error-callback'() {
+        token = '';
+        submit.disabled = true;
+        if (!complete) challengeStatus.textContent = 'Turnstile belum tersedia. Muat ulang halaman.';
+      },
+      'expired-callback'() {
+        token = '';
+        submit.disabled = true;
+        if (!complete) challengeStatus.textContent = 'Verifikasi kedaluwarsa. Selesaikan verifikasi lagi.';
+      },
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (busy || complete || !form.reportValidity()) return;
+      if (!token) { status.textContent = 'Tunggu verifikasi keamanan siap, lalu kirim lagi.'; return; }
+      busy = true;
+      submit.disabled = true;
+      status.textContent = 'Menyimpan pendaftaran…';
+      let resetChallenge = false;
+      try {
+        const data = new FormData(form);
+        const file = documentInput.files?.[0];
+        if (live && !await isRegistrationImage(file)) {
+          status.textContent = 'Periksa foto KTP.';
+          showFieldError('document')?.focus();
+          return;
+        }
+        const bytes = !live && file?.size === sample.length ? new Uint8Array(await file.arrayBuffer()) : null;
+        if (!live && (!bytes || !bytes.every((byte, index) => byte === sample[index]))) {
+          status.textContent = 'Dokumen belum sesuai. Klik “Gunakan dokumen yang disediakan”, lalu kirim lagi.';
+          documentInput.focus();
+          return;
+        }
+        const otherInput = form.querySelector<HTMLInputElement>('[name=otherDocument]');
+        const other = otherInput?.files?.[0];
+        if (live && other && !await isRegistrationImage(other)) {
+          status.textContent = 'Periksa foto dokumen lain.';
+          showFieldError('otherDocument')?.focus();
+          return;
+        }
+        let document = sampleKtp;
+        if (live && file) {
+          document = await imageBase64(file);
+        }
+        const otherDocument = live && other ? await imageBase64(other) : null;
+        if (!token) {
+          status.textContent = 'Verifikasi kedaluwarsa saat membaca lampiran. Tunggu verifikasi siap, lalu kirim lagi.';
+          return;
+        }
+        resetChallenge = true;
+        const response = await fetch('/api/fespang/v1/registrations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind, token, idempotencyKey, nik: data.get('nik'), name: data.get('name'),
+            email: data.get('email'), whatsapp: data.get('whatsapp'), document,
+            ...(otherDocument ? { otherDocument } : {}),
+            ...(statusToken ? { statusToken } : {}),
+            ...(live ? { noticeVersion, privacy: data.has('privacy'), businessName: data.get('businessName'),
+              region: data.get('region'), productCategory: data.get('categoryChoice'),
+              productDescription: data.get('productDescription') } : {}),
+            healthy: data.has('healthy'),
+          }),
+        });
+        const result = await response.json();
+        resetChallenge = result.challengeUsed !== false;
+        if (response.ok && result.registrationNumber) {
+          complete = true;
+          if (statusToken) {
+            showSession(result);
+            receipt.focus();
+            return;
+          }
+          receipt.querySelector('[data-number]')!.textContent = result.registrationNumber;
+          receipt.hidden = false;
+          receipt.focus();
+          form.hidden = true;
+          try {
+            const qr = await import('qrcode');
+            await qr.toCanvas(receipt.querySelector('canvas'), result.registrationNumber, { width: 180 });
+            receipt.querySelector<HTMLElement>('[data-ticket-preview]')!.hidden = false;
+          } catch {
+            // The registration number stays available if QR rendering fails.
+          }
+        } else {
+          const errors: Record<string, string> = {
+            'duplicate-registration': 'NIK ini sudah terdaftar pada jalur tersebut.',
+            'invalid-registration-data': 'Data pendaftaran belum sesuai. Periksa seluruh isian dan foto KTP.',
+            'invalid-payment-proof': 'Bukti pembayaran belum sesuai. Unggah gambar JPG atau PNG.',
+            'registration-closed': 'Pendaftaran telah ditutup.',
+            'invalid-preview-data': 'Data pratinjau belum sesuai. Gunakan data yang disediakan, lalu periksa kembali isian formulir.',
+            'invalid-challenge': 'Verifikasi keamanan ditolak atau kedaluwarsa. Tunggu verifikasi siap, lalu kirim lagi.',
+            'verification-unavailable': 'Layanan verifikasi sedang tidak tersedia. Coba lagi setelah verifikasi siap.',
+            'storage-unavailable': 'Penyimpanan sedang tidak tersedia. Coba kirim ulang formulir ini setelah verifikasi siap.',
+          };
+          status.textContent = errors[result.error] ?? 'Pendaftaran belum tersimpan. Periksa data dan coba lagi.';
+          if (result.fields) {
+            const invalid = [...fieldErrors.keys()].filter(name => Object.hasOwn(result.fields, name));
+            for (const name of invalid) showFieldError(name);
+            if (result.fields.notice || result.fields.form) {
+              status.textContent = 'Pengaturan formulir berubah atau sesi tidak valid. Muat ulang halaman, lalu kirim lagi.';
+            } else if (invalid.length) {
+              status.textContent = 'Periksa kolom yang ditandai.';
+            }
+            if (invalid.length) fieldErrors.get(invalid[0])!.field.focus();
+          }
+        }
+      } catch {
+        status.textContent = 'Layanan belum tersedia. Coba lagi.';
+      } finally {
+        busy = false;
+        if (!complete && resetChallenge) {
+          token = '';
+          submit.disabled = true;
+          challengeStatus.textContent = 'Memuat ulang verifikasi keamanan…';
+          turnstile.reset(widget);
+        } else if (!complete) {
+          submit.disabled = !token;
+        }
+      }
+    });
+  } catch {
+    const status = root.querySelector('[data-challenge-status]');
+    if (status) status.textContent = 'Verifikasi belum tersedia. Muat ulang halaman.';
+    if (availability?.isConnected) availability.textContent = 'Formulir pendaftaran gagal dimuat. Coba muat ulang halaman.';
+  }
+}

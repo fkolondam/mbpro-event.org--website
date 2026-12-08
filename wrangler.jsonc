@@ -1,0 +1,71 @@
+{
+  "name": "mbpro-event-org--website",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "force-trailing-slash",
+    "not_found_handling": "404-page",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/fespang/v1/registration-preview/*",
+      "/api/fespang/v1/registrations",
+      "/api/fespang/v1/registrations/*"
+    ]
+  },
+  "workers_dev": true,
+  "preview_urls": true,
+  "vars": {
+    "REGISTRATION_BANK": "BCA",
+    "REGISTRATION_BANK_ACCOUNT": "0020306416",
+    "REGISTRATION_BANK_HOLDER": "PT MEOW PROJECT EVENT MANAGEMENT"
+  },
+  "send_email": [{ "name": "REGISTRATION_CARD_MAIL", "allowed_sender_addresses": ["info-fespang2026@mbpro-event.org"] }],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "images": { "binding": "REGISTRATION_IMAGES" },
+  "d1_databases": [{
+    "binding": "REGISTRATION_DB",
+    "database_name": "fespang-registration-production",
+    "database_id": "2346cb23-05c5-4ba8-998f-ab28804684f0",
+    "migrations_dir": "migrations"
+  }],
+  "r2_buckets": [{
+    "binding": "REGISTRATION_DOCUMENTS",
+    "bucket_name": "fespang-registration-production-private"
+  }],
+  "previews": {
+    "images": { "binding": "REGISTRATION_IMAGES" },
+    "d1_databases": [
+      {
+        "binding": "REGISTRATION_DB",
+        "database_name": "fespang-registration-staging",
+        "database_id": "6c95309d-3b16-4f2b-b55b-e8d253e67c6a",
+        "migrations_dir": "migrations"
+      }
+    ],
+    "r2_buckets": [
+      {
+        "binding": "REGISTRATION_DOCUMENTS",
+        "bucket_name": "fespang-registration-staging-private"
+      }
+    ]
+  },
+  "main": "./worker/index.mjs",
+  "env": {
+    "registration-local": {
+      "d1_databases": [
+        {
+          "binding": "REGISTRATION_DB",
+          "database_name": "fespang-registration-staging",
+          "database_id": "6c95309d-3b16-4f2b-b55b-e8d253e67c6a",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "REGISTRATION_DOCUMENTS",
+          "bucket_name": "fespang-registration-staging-private"
+        }
+      ]
+    }
+  }
+}

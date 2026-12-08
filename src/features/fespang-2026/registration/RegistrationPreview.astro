@@ -1,0 +1,190 @@
+---
+import { tenantCategories } from '../../../../worker/registration-reference.mjs';
+import { sampleIdentity, sampleNames } from '../../../../worker/registration-fixture.mjs';
+interface Props { kind: 'peserta' | 'tenant'; }
+const { kind } = Astro.props;
+---
+<section class="registration-preview" data-registration-preview={kind} hidden>
+  <h2>Formulir pendaftaran</h2>
+  <p class="preview-note">Pratinjau formulir. Gunakan data yang sudah disediakan dan jangan masukkan data pribadi.</p>
+  <template>
+    <form>
+      <fieldset>
+        <legend>{kind === 'peserta' ? 'Identitas peserta' : 'Identitas PIC tenant'}</legend>
+        <div class="field-grid">
+        <label>{kind === 'tenant' ? 'Nama PIC' : 'Nama sesuai KTP'} <input name="name" maxlength="120" value={sampleNames[kind]} readonly /></label>
+        <label>NIK <input name="nik" inputmode="numeric" maxlength="16" pattern="0{10}[0-9]{6}" required /></label>
+        <label>Email <input type="email" name="email" maxlength="254" value={sampleIdentity.email} readonly /></label>
+        <label>Nomor WhatsApp
+          <input type="tel" name="whatsapp" maxlength="32" value={sampleIdentity.whatsapp} aria-describedby="whatsapp-followup" readonly />
+          <small id="whatsapp-followup">Panitia {kind === 'peserta' ? 'peserta' : 'tenant'} akan menghubungi nomor ini untuk tindak lanjut.</small>
+        </label>
+        </div>
+        <label>{kind === 'tenant' ? 'Foto KTP PIC' : 'Foto KTP'} <input name="document" type="file" accept="image/png" required /><small data-upload-limit hidden>JPG atau PNG, maksimal 1 MB per file.</small></label>
+        <label data-other-document hidden>Foto Dok lain <input name="otherDocument" type="file" accept="image/jpeg,image/png" />
+          <small>Opsional. JPG atau PNG, maksimal 1 MB.</small>
+        </label>
+        <button type="button" class="document-button" data-fixture>Gunakan dokumen yang disediakan</button>
+      </fieldset>
+      {kind === 'peserta' ? (
+        <label class="option"><input type="checkbox" name="healthy" required /> Saya dalam kondisi sehat untuk mengikuti kegiatan dan bersedia mengikuti arahan keselamatan panitia.</label>
+      ) : (
+        <>
+          <fieldset>
+            <legend>Data usaha</legend>
+            <div class="field-grid">
+            <label>Nama UMKM / Brand <input name="businessName" maxlength="120" value="Dapur Rasa Bogor" readonly /></label>
+            <label>Kota / Cabang <input name="region" maxlength="100" value="Kabupaten Bogor" readonly /></label>
+            <label data-preview-category>Kategori UMKM <input name="productCategory" value="Pangan olahan" readonly /></label>
+            <label data-live-category hidden>Kategori UMKM <select name="categoryChoice">
+              <option value="">Pilih kategori</option>
+              {tenantCategories.map(category => <option>{category}</option>)}
+            </select></label>
+            <label class="full-field">Produk yang Dijual <textarea name="productDescription" maxlength="600" rows="2" readonly>Olahan pangan lokal khas Bogor.</textarea></label>
+            </div>
+          </fieldset>
+        </>
+      )}
+      <section data-notice hidden>
+        <h3>Pemberitahuan privasi</h3>
+        <p style="white-space: pre-line"></p>
+        <label class="option"><input type="checkbox" name="privacy" /> Saya telah membaca pemberitahuan privasi.</label>
+      </section>
+      <div class="submission">
+        <div data-challenge></div>
+        <p role="status" data-challenge-status>Memuat verifikasi keamanan…</p>
+        <p role="status" data-registration-status></p>
+        <button class="action" type="submit" disabled>Kirim pendaftaran</button>
+      </div>
+    </form>
+    <section class="registration-receipt" data-receipt tabindex="-1" hidden>
+      <h3>Bukti pendaftaran</h3>
+      <p>Nomor pendaftaran <strong data-number></strong></p>
+      <p data-receipt-status>Status menunggu peninjauan.</p>
+      <div data-ticket-preview hidden>
+        <canvas width="180" height="180" role="img" aria-label="QR referensi nomor pendaftaran"></canvas>
+        <p>QR referensi pendaftaran. Tiket masuk diterbitkan melalui alur konfirmasi acara.</p>
+      </div>
+      <dl data-registration-summary hidden>
+        <dt>Nama</dt><dd data-summary-name></dd>
+        <dt>Email</dt><dd data-summary-email></dd>
+        <dt>WhatsApp</dt><dd data-summary-whatsapp></dd>
+        <dt data-summary-business-label hidden>Nama usaha</dt><dd data-summary-business hidden></dd>
+      </dl>
+      <section class="registration-payment" data-payment-panel hidden>
+        <h4>Instruksi pembayaran</h4>
+        <p data-transfer-details></p>
+        <div class="transfer-account" data-transfer-account hidden>
+          <img data-bank-logo hidden data-src="https://www.bca.co.id/-/media/Feature/Card/List-Card/Tentang-BCA/Brand-Assets/Logo-BCA/Logo-BCA_Biru.png" alt="Logo PT Bank Central Asia Tbk" referrerpolicy="no-referrer" />
+          <div>
+            <span data-bank-name></span>
+            <div class="account-number">
+              <strong data-bank-number></strong>
+              <button type="button" class="document-button copy-account" data-copy-account aria-label="Salin nomor rekening">
+                <span class="copy-symbol" aria-hidden="true"></span>
+              </button>
+            </div>
+            <span data-bank-holder></span>
+            <small data-copy-status role="status"></small>
+          </div>
+        </div>
+        <form data-payment-form>
+          <label>{kind === 'peserta' ? 'Nama Rekening' : 'Nama Pemilik Rekening'}
+            <input name="bankAccountHolder" maxlength="120" required />
+          </label>
+          <label>Unggah bukti pembayaran <input name="paymentProof" type="file" accept="image/jpeg,image/png" required />
+            <small>JPG atau PNG, maksimal 1 MB.</small>
+          </label>
+          <button type="button" class="document-button" data-payment-fixture hidden>Gunakan bukti pembayaran contoh</button>
+          <button class="action" type="submit">Kirim bukti pembayaran</button>
+          <p role="status" data-payment-message></p>
+        </form>
+      </section>
+      <section class="registration-payment" data-payment-status-panel hidden aria-live="polite">
+        <h4 data-payment-status-title></h4>
+        <p data-payment-status-message></p>
+        <div data-registration-cards hidden>
+          <div class="card-controls" role="group" aria-label="Pilih kartu digital">
+            <button type="button" class="document-button" data-card-view="registration" aria-pressed="true">Kartu Pendaftaran</button>
+            <button type="button" class="document-button" data-card-view="voucher" aria-pressed="false">Voucher Undian</button>
+          </div>
+          <div data-card-stage hidden>
+            <canvas class="issued-card" width="960" height="540" role="img"></canvas>
+            <div class="card-controls">
+              <button type="button" class="document-button" data-download-card disabled>Unduh PNG</button>
+              <button type="button" class="document-button" data-share-card disabled>Bagikan PNG</button>
+            </div>
+          </div>
+          <p role="status" data-card-message></p>
+        </div>
+      </section>
+    </section>
+  </template>
+</section>
+<style>
+  .registration-preview :global(.registration-field-error) { display: block; color: #8d2119; font-weight: 700; }
+  .registration-preview :global(.registration-field-error[hidden]) { display: none; }
+  .registration-preview :global([aria-invalid="true"]) { outline: 2px solid #ac3328; outline-offset: 2px; }
+  .registration-preview { margin-block: 24px; }
+  .preview-note, small { font-size: 0.875rem; color: #504938; }
+  [data-electricity][hidden], [data-live-category][hidden], [data-account-holder][hidden], fieldset[hidden] { display: none; }
+  form, fieldset, .field-grid, .submission { display: grid; gap: 14px; min-width: 0; }
+  form { gap: 20px; }
+  fieldset { margin: 0; border: 1px solid #b6802866; border-radius: 12px; padding: 12px; background: #fffdf680; }
+  legend { font-weight: bold; color: #103e2b; }
+  label { display: grid; gap: 6px; min-width: 0; }
+  input:not([type="checkbox"]), textarea, select {
+    font: inherit; font-size: max(1rem, 1em); width: 100%; min-width: 0;
+    box-sizing: border-box; min-height: 44px; border: 1px solid #927039;
+    border-radius: 6px; padding: 8px; background: #fffdf6; color: #243229;
+  }
+  input::file-selector-button { font: inherit; white-space: normal; }
+  .option {
+    display: flex; align-items: center; min-height: 44px; gap: 10px;
+    padding: 8px; border-radius: 8px; background: #f8f0dd;
+  }
+  .option input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: #103e2b; }
+  .submission { padding-block: 4px; }
+  [data-challenge] { overflow-x: auto; }
+  [data-challenge-status], [data-registration-status] { margin: 0; }
+  [data-registration-status]:empty { display: none; }
+  [hidden] { display: none; }
+  button { font: inherit; cursor: pointer; min-height: 44px; }
+  button:disabled { cursor: wait; opacity: 0.65; }
+  .document-button { border: 1px solid #927039; background: #fffdf6; border-radius: 8px; padding: 6px 10px; }
+  [data-registration-status], [data-number] { overflow-wrap: anywhere; }
+  [data-registration-summary] { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; }
+  [data-registration-summary][hidden] { display: none; }
+  [data-registration-summary] dt { font-weight: 700; }
+  [data-registration-summary] dd { margin: 0; overflow-wrap: anywhere; }
+  .registration-receipt, .registration-payment {
+    padding: 16px; border: 1px solid #b6802866;
+    border-radius: 12px; background: #fffdf6;
+  }
+  .registration-payment { margin-top: 14px; }
+  .transfer-account { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-block: 12px 20px; }
+  .transfer-account img { width: 72px; height: auto; }
+  .account-number { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+  .copy-account { display: inline-grid; place-items: center; min-width: 44px; color: #103e2b; }
+  .copy-symbol { position: relative; width: 16px; height: 16px; }
+  .copy-symbol::before, .copy-symbol::after { content: ""; position: absolute; width: 10px; height: 12px; border: 1.5px solid currentColor; border-radius: 2px; box-sizing: border-box; }
+  .copy-symbol::before { left: 0; top: 0; }
+  .copy-symbol::after { right: 0; bottom: 0; background: #fffdf6; }
+  [data-copy-status] { display: block; }
+  [data-copy-status]:empty { display: none; }
+  .registration-receipt h3, .registration-payment h4 { margin: 0; color: #103e2b; }
+  .card-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+  .card-controls button[aria-pressed="true"] { background: #103e2b; color: #fff9eb; }
+  canvas.issued-card { width: min(100%, 660px); }
+  canvas { display: block; width: 180px; max-width: 100%; height: auto; }
+  @media (min-width: 640px) {
+    fieldset { padding: 16px; }
+    .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .full-field { grid-column: 1 / -1; }
+    button { justify-self: start; }
+  }
+</style>
+<script>
+  import { initializeRegistrationPreview } from './registration-preview';
+  void initializeRegistrationPreview();
+</script>

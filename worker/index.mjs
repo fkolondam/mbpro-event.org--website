@@ -223,4 +223,17 @@ export default {
         return json({ error: 'duplicate-registration' }, 409);
       }
       const cookie = sessionCookie(record.kind, sessionToken, url.protocol === 'https:');
-      const session = await findRegistrationSession(
+      const session = await findRegistrationSession(env, new Request(url, {
+        headers: { Cookie: cookie.split(';')[0] },
+      }), record.kind);
+      ctx?.waitUntil((async () => {
+        if (env.GOOGLE_DRIVE_REFRESH_TOKEN) await exportDocuments(env, result.registrationNumber);
+        if (env.GOOGLE_SHEETS_TARGETS) await exportRegistrations(env, result.registrationNumber);
+      })().catch(() => console.warn('Registration export pending retry')));
+      return json(publicRegistrationSession(session), 201, { 'Set-Cookie': cookie });
+    } catch {
+      console.warn('Registration write failed');
+      return json({ error: 'storage-unavailable' }, 503);
+    }
+  },
+};

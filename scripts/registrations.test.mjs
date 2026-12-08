@@ -396,4 +396,191 @@ test('four live-mode synthetic registrations reach the expected payment states w
   const cells = new Map();
   t.mock.method(globalThis, 'fetch', async request => {
     const url = new URL(request.url);
-    if (url.hostname === 'challenges.cloudflare.co
+    if (url.hostname === 'challenges.cloudflare.com') {
+      challengeChecks++;
+      const { response } = await request.json();
+      return Response.json({ success: true, hostname: 'mbpro-event.org', action: response });
+    }
+    if (url.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 'local-token' });
+    if (url.pathname === '/drive/v3/files/generateIds') {
+      return Response.json({ ids: [`synthetic_file_${++nextFile}`] });
+    }
+    if (url.pathname.startsWith('/drive/v3/files/folder_')) {
+      if (url.pathname.endsWith('/permissions')) return Response.json({ permissions: [{ type: 'user' }] });
+      return Response.json({ mimeType: 'application/vnd.google-apps.folder', capabilities: { canAddChildren: true } });
+    }
+    if (url.pathname === '/upload/drive/v3/files') {
+      const metadata = JSON.parse((await request.text()).split('\r\n\r\n')[1].split('\r\n')[0]);
+      assert.ok(!drive.has(metadata.id));
+      drive.set(metadata.id, metadata);
+      return new Response(null, { status: 200 });
+    }
+    assert.equal(url.hostname, 'sheets.googleapis.com');
+    if (request.method === 'PUT') {
+      const range = decodeURIComponent(url.pathname.split('/values/')[1]);
+      const [, sheet, first, row] = range.match(/^'([^']+)'!([A-Z])(\d+):/);
+      const { values } = await request.json();
+      for (const [index, value] of values[0].entries()) {
+        cells.set(`'${sheet}'!${String.fromCharCode(first.charCodeAt(0) + index)}${row}`, value);
+      }
+      return new Response(null, { status: 200 });
+    }
+    if (url.pathname.includes('/values/')) {
+      const [, sheet] = decodeURIComponent(url.pathname).match(/'([^']+)'!A[12]:/);
+      const values = Array.from({ length: 5 }, (_, index) => Array.from({ length: 19 }, (_, column) =>
+        cells.get(`'${sheet}'!${String.fromCharCode(65 + column)}${index + 2}`) ?? ''));
+      if (sheet === 'TENNANT') values.unshift([...Array(11).fill(''), 'Nomor Pendaftaran']);
+      return Response.json({ values });
+    }
+    return Response.json({ valueRanges: url.searchParams.getAll('ranges').map(range => ({
+      values: [range.split(':').map((part, index) => cells.get(index ? range.split('!')[0] + '!' + part : part))],
+    })) });
+  });
+
+  const submitted = [];
+  const path = 'https://mbpro-event.org/api/fespang/v1/registrations';
+  for (const [index, kind] of ['peserta', 'peserta', 'tenant', 'tenant'].entries()) {
+    const statusToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+    const payload = fixture(kind, {
+      nik: `990000000000000${index}`, token: kind, noticeVersion: 'test-v1', privacy: true, statusToken,
+      otherDocument: sampleKtp,
+      businessName: 'UMKM Uji', region: 'Bogor', productCategory: 'Makanan',
+      productDescription: 'Produk uji',
+    });
+    const tasks = [];
+    if (index === 0) {
+      const invalid = await worker.fetch(new Request(path, {
+        method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, whatsapp: 'invalid' }),
+      }), env);
+      assert.equal(invalid.status, 400);
+      assert.deepEqual(await invalid.json(), {
+        error: 'invalid-registration-data', fields: { whatsapp: 'invalid' }, challengeUsed: false,
+      });
+      assert.equal(watermarks, 0);
+      assert.equal(challengeChecks, 0);
+    }
+    const response = await worker.fetch(new Request(path, {
+      method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }), env, { waitUntil: task => tasks.push(task) });
+    assert.equal(response.status, 201);
+    const receipt = await response.json();
+    assert.equal(receipt.status, 'awaiting_payment');
+    assert.equal(receipt.transfer.account, '9999999999');
+    assert.match(response.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax;.*Secure/);
+    const cookie = response.headers.get('Set-Cookie').split(';')[0];
+    await Promise.all(tasks);
+    const open = () => worker.fetch(new Request(`${path}/session?kind=${kind}`, { headers: { Cookie: cookie } }), env);
+    assert.equal((await (await open()).json()).status, 'awaiting_payment');
+    assert.equal((await worker.fetch(new Request(`${path}/session?kind=${kind}`), env)).status, 404);
+    const sheet = kind === 'peserta' ? 'PESERTA' : 'TENNANT';
+    const row = index % 2 + 2;
+    const slot = column => `'${sheet}'!${column}${row}`;
+    const [statusColumn, paymentColumn, adminColumn] = kind === 'peserta' ? ['H', 'J', 'K'] : ['J', 'M', 'N'];
+    assert.equal(cells.get(slot(statusColumn)), 'Menunggu pembayaran');
+    assert.equal(cells.get(slot(paymentColumn)), 'Belum dicek');
+    assert.equal(cells.get(slot(adminColumn)), 'Belum dicek');
+    if (index % 2 === 0) cells.set(slot(adminColumn), 'Disetujui');
+    const proofTasks = [];
+    const upload = () => worker.fetch(new Request(`${path}/payment?kind=${kind}`, {
+      method: 'POST', headers: { Cookie: cookie, Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bankAccountHolder: 'Nama Uji', paymentProof: sampleKtp }),
+    }), env, { waitUntil: task => proofTasks.push(task) });
+    const payments = await Promise.all([upload(), upload()]);
+    for (const payment of payments) {
+      assert.equal(payment.status, 200);
+      assert.equal((await payment.json()).status, 'pending_payment_verification');
+    }
+    await Promise.all(proofTasks);
+    const reopened = await (await open()).json();
+    assert.equal(reopened.status, 'pending_payment_verification');
+    assert.equal(reopened.cards, undefined);
+    assert.equal(reopened.transfer, undefined);
+    assert.equal((await upload()).status, 200);
+    assert.equal(cells.get(slot(statusColumn)), 'Pembayaran menunggu verifikasi');
+    assert.equal(cells.get(slot(paymentColumn)), 'Belum dicek');
+    assert.equal(cells.get(slot(adminColumn)), index % 2 === 0 ? 'Disetujui' : 'Belum dicek');
+    assert.equal(cells.get(slot(kind === 'peserta' ? 'I' : 'L')), receipt.registrationNumber);
+    for (const [column, type] of kind === 'peserta' ? [['G', 'payment'], ['L', 'ktp'], ['M', 'other']]
+      : [['I', 'payment'], ['O', 'ktp'], ['P', 'other']]) {
+      const link = cells.get(slot(column));
+      const fileId = link?.match(/\/d\/([^/]+)\/view$/)?.[1];
+      assert.equal(drive.get(fileId)?.appProperties.attachmentType, type);
+      assert.equal(drive.get(fileId)?.parents[0], `folder_${kind}`);
+    }
+    const paid = index % 2 === 0;
+    if (paid) {
+      cells.set(slot(kind === 'peserta' ? 'J' : 'M'), 'Sudah Bayar');
+      cells.set(slot(kind === 'peserta' ? 'K' : 'N'), 'Disetujui');
+    }
+    submitted.push({ kind, cookie, expected: paid ? 'paid' : 'pending_payment_verification' });
+  }
+
+  await worker.scheduled({}, env);
+  for (const record of submitted) {
+    const response = await worker.fetch(new Request(`${path}/session?kind=${record.kind}`, {
+      headers: { Cookie: record.cookie },
+    }), env);
+    assert.equal(response.status, 200);
+    const session = await response.json();
+    assert.equal(session.status, record.expected);
+    if (record.expected === 'paid') {
+      assert.match(session.cards.registrationCode, /^FSP26-C-[a-f0-9]{32}$/);
+      assert.match(session.cards.voucherCode, /^FSP26-V-[a-f0-9]{32}$/);
+      assert.equal(session.cards.category, record.kind);
+      assert.match(session.cards.voucherNumber, /^FSP-V-/);
+    } else {
+      assert.equal(session.cards, undefined);
+    }
+  }
+  const issued = env.sqlite.prepare('SELECT * FROM registration_cards ORDER BY registration_id').all();
+  assert.equal(issued.length, 2);
+  assert.equal(mail.length, 2);
+  for (const message of mail) {
+    assert.equal(message.from.email, 'info-fespang2026@mbpro-event.org');
+    assert.equal(message.attachments.length, 2);
+    for (const attachment of message.attachments) {
+      assert.deepEqual([...new Uint8Array(attachment.content, 0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    }
+  }
+  assert.ok(issued.every(row => row.card_qr_png?.length && row.voucher_qr_png?.length && row.mail_message_id));
+  await worker.scheduled({}, env);
+  assert.deepEqual(env.sqlite.prepare('SELECT * FROM registration_cards ORDER BY registration_id').all(), issued);
+  assert.equal(mail.length, 2);
+  assert.equal(drive.size, 12);
+  assert.equal(watermarks, 4);
+});
+
+test('both sheet time columns use the same WIB date, including midnight rollover', () => {
+  const registration = {
+    kind: 'peserta', created_at: '2026-12-07T17:00:08.363Z', payload_json: '{}',
+  };
+  assert.deepEqual(sheetRow(registration).slice(0, 2), ['2026-12-08T00:00:08.363+07:00', '00:00:08']);
+  assert.equal(sheetRow({ ...registration, kind: 'tenant', payload_json: '{"needs":[]}' })[0],
+    '2026-12-08T00:00:08.363+07:00');
+});
+
+test('a preview registration without payment exports its KTP link after Drive is ready', async t => {
+  const env = environment();
+  const { registrationNumber } = await saveRegistration(env, validatePreviewRegistration(fixture()));
+  env.GOOGLE_SHEETS_TARGETS = JSON.stringify([{ spreadsheetId: 'preview_sheet', sheet: 'PESERTA' }]);
+  env.GOOGLE_OAUTH_CLIENT_ID = 'test-client';
+  env.GOOGLE_OAUTH_CLIENT_SECRET = 'test-secret';
+  env.GOOGLE_OAUTH_REFRESH_TOKEN = 'test-refresh';
+  env.GOOGLE_DRIVE_REFRESH_TOKEN = 'test-drive-refresh';
+  const writes = [];
+  t.mock.method(globalThis, 'fetch', async request => {
+    if (request.url.startsWith('https://oauth2.googleapis.com/token')) return Response.json({ access_token: 'test' });
+    if (request.method === 'GET') return Response.json({ values: [] });
+    writes.push([decodeURIComponent(request.url), (await request.json()).values[0]]);
+    return new Response(null, { status: 200 });
+  });
+  assert.deepEqual(await exportRegistrations(env), { exported: 0, failed: 0 });
+  env.sqlite.prepare("UPDATE registration_drive_exports SET drive_file_id = 'ktp_file_id', exported_at = 'done' WHERE registration_id = ?").run(registrationNumber);
+  assert.deepEqual(await exportRegistrations(env), { exported: 1, failed: 0 });
+  assert.deepEqual(writes[0][1].slice(9), ['Belum dicek', 'Belum dicek']);
+  assert.equal(writes[0][1][6], '');
+  assert.match(writes[1][0], /!L2:M2/);
+  assert.deepEqual(writes[1][1], ['https://drive.google.com/file/d/ktp_file_id/view', '']);
+});
