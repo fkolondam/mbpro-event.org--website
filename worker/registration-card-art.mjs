@@ -2,10 +2,12 @@ import { Resvg } from '@cf-wasm/resvg';
 import QRCode from 'qrcode/lib/browser.js';
 
 const fontPath = '/assets/fespang-2026/DejaVuSans.ttf';
+const watermarkPath = '/assets/fespang-2026/registration-card-watermark.png';
 const wib = new Intl.DateTimeFormat('id-ID', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta',
 });
 let font;
+let watermark;
 
 function xml(value) {
   return String(value).replace(/[&<>"']/g, character => ({
@@ -30,6 +32,13 @@ export async function renderRegistrationCard(env, record, voucher = false) {
       if (!response.ok) throw new Error('Card font unavailable');
       return response.arrayBuffer();
     }).catch(error => { font = undefined; throw error; });
+  watermark ??= env.ASSETS.fetch(new Request('https://mbpro-event.org' + watermarkPath))
+    .then(async response => {
+      if (!response.ok) throw new Error('Card watermark unavailable');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
+    }).catch(error => { watermark = undefined; throw error; });
+  const [fontBytes, watermarkBase64] = await Promise.all([font, watermark]);
   const qr = qrPath(voucher ? record.voucher_code : record.card_code);
   const category = record.kind === 'tenant' ? 'Tenant UMKM' : 'Peserta Festival';
   const color = voucher ? '#762923' : '#103e2b';
@@ -47,6 +56,8 @@ export async function renderRegistrationCard(env, record, voucher = false) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
     <rect width="960" height="540" fill="${color}"/>
     <path d="M0 420 Q230 560 535 490 T960 395 V540 H0Z" fill="#090d09" opacity=".22"/>
+    <image x="42" y="180" width="690" height="211" opacity=".17"
+      transform="rotate(-27 387 285.5)" href="data:image/png;base64,${watermarkBase64}"/>
     <rect x="21" y="21" width="918" height="498" rx="20" fill="none" stroke="#e0bd66" stroke-width="2"/>
     <g font-family="DejaVu Sans" fill="#fff9eb">
       <text x="66" y="90" fill="#f2d289" font-size="24">FESPANG 2026</text>
@@ -61,7 +72,7 @@ export async function renderRegistrationCard(env, record, voucher = false) {
     </g>
   </svg>`;
   const renderer = new Resvg(svg, { font: {
-    fontBuffers: [new Uint8Array(await font)], defaultFontFamily: 'DejaVu Sans',
+    fontBuffers: [new Uint8Array(fontBytes)], defaultFontFamily: 'DejaVu Sans',
   } });
   const rendered = renderer.render();
   try { return Uint8Array.from(rendered.asPng()); }

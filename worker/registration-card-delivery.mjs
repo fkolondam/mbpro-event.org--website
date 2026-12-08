@@ -57,6 +57,7 @@ export async function archiveAndSendRegistrationCards(env) {
         subject: `Pembayaran terverifikasi — Kartu dan voucher FESPANG 2026 (${job.registration_id})`,
         text: [
           'Pembayaran pendaftaran FESPANG 2026 Anda telah terverifikasi.',
+          `Email ditujukan ke pendaftar : ${job.email}`,
           `Nomor pendaftaran: ${job.registration_id}`,
           `Nomor voucher undian: ${job.voucher_number}`,
           'Simpan kartu pendaftaran dan voucher undian terlampir. Keduanya juga tersedia di halaman pendaftaran pada browser yang sama.',

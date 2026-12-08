@@ -373,9 +373,13 @@ test('four live-mode synthetic registrations reach the expected payment states w
     ]),
     REGISTRATION_PAYMENT_REVIEW_SHEET: 'integration_test:PESERTA',
     REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET: 'integration_test:TENNANT',
-    ASSETS: { fetch: async request => new Response(request.url.endsWith('/DejaVuSans.ttf')
-      ? readFileSync(new URL('../public/assets/fespang-2026/DejaVuSans.ttf', import.meta.url))
-      : Buffer.from(sampleKtp, 'base64')) },
+    ASSETS: { fetch: async request => {
+      const path = new URL(request.url).pathname;
+      const cardAsset = ['/assets/fespang-2026/DejaVuSans.ttf', '/assets/fespang-2026/registration-card-watermark.png'].includes(path);
+      return new Response(cardAsset
+        ? readFileSync(new URL('../public' + path, import.meta.url))
+        : Buffer.from(sampleKtp, 'base64'));
+    } },
   });
   const mail = [];
   env.REGISTRATION_SEND_CARD_EMAILS = 'true';
@@ -540,6 +544,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
   assert.equal(issued.length, 2);
   assert.equal(mail.length, 2);
   for (const message of mail) {
+    assert.ok(message.text.split("\n").includes(`Email ditujukan ke pendaftar : ${message.to}`));
     assert.equal(message.from.email, 'info-fespang2026@mbpro-event.org');
     assert.equal(message.attachments.length, 2);
     for (const attachment of message.attachments) {
