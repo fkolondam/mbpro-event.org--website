@@ -56,8 +56,12 @@ export async function renderRegistrationCard(env, record, voucher = false) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
     <rect width="960" height="540" fill="${color}"/>
     <path d="M0 420 Q230 560 535 490 T960 395 V540 H0Z" fill="#090d09" opacity=".22"/>
-    <image x="42" y="180" width="690" height="211" opacity=".17"
-      transform="rotate(-27 387 285.5)" href="data:image/png;base64,${watermarkBase64}"/>
+    <defs>
+      <pattern id="watermark" width="210" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)">
+        <image x="20" y="19" width="170" height="52" href="data:image/png;base64,${watermarkBase64}"/>
+      </pattern>
+    </defs>
+    <rect width="960" height="540" fill="url(#watermark)" opacity=".27"/>
     <rect x="21" y="21" width="918" height="498" rx="20" fill="none" stroke="#e0bd66" stroke-width="2"/>
     <g font-family="DejaVu Sans" fill="#fff9eb">
       <text x="66" y="90" fill="#f2d289" font-size="24">FESPANG 2026</text>

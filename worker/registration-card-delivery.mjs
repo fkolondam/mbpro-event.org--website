@@ -22,7 +22,10 @@ function qrPng(code) {
 
 export async function archiveAndSendRegistrationCards(env) {
   const db = env.REGISTRATION_DB;
-  const canSend = env.REGISTRATION_SEND_CARD_EMAILS === 'true' && Boolean(env.REGISTRATION_CARD_MAIL);
+  const recipients = [...new Set((env.REGISTRATION_CARD_STAFF_RECIPIENTS ?? '')
+    .split(',').map(email => email.trim().toLowerCase()).filter(Boolean))];
+  const canSend = env.REGISTRATION_SEND_CARD_EMAILS === 'true'
+    && Boolean(env.REGISTRATION_CARD_MAIL) && recipients.length === 2;
   const { results } = await db.prepare(`
     SELECT c.registration_id,c.card_code,c.voucher_code,c.voucher_number,
            c.card_qr_png,c.voucher_qr_png,c.mail_message_id,r.email,r.kind,r.full_name,r.created_at
@@ -53,14 +56,14 @@ export async function archiveAndSendRegistrationCards(env) {
       const voucherAttachment = await renderRegistrationCard(env, job, true);
       const { messageId } = await env.REGISTRATION_CARD_MAIL.send({
         from: { email: 'info-fespang2026@mbpro-event.org', name: 'Informasi Festival Pangan 2026' },
-        to: job.email,
+        to: recipients,
         subject: `Pembayaran terverifikasi — Kartu dan voucher FESPANG 2026 (${job.registration_id})`,
         text: [
           'Pembayaran pendaftaran FESPANG 2026 Anda telah terverifikasi.',
           `Email ditujukan ke pendaftar : ${job.email}`,
           `Nomor pendaftaran: ${job.registration_id}`,
           `Nomor voucher undian: ${job.voucher_number}`,
-          'Simpan kartu pendaftaran dan voucher undian terlampir. Keduanya juga tersedia di halaman pendaftaran pada browser yang sama.',
+          'Petugas: teruskan email ini beserta kedua lampiran ke alamat pendaftar yang tercantum di atas.',
         ].join('\n'),
         attachments: [
           { filename: `Kartu-${job.registration_id}.png`, content: cardAttachment.buffer, type: 'image/png', disposition: 'attachment' },
