@@ -127,7 +127,6 @@ export async function initializeRegistrationPreview() {
         cardsMounted = true;
         mountRegistrationCards(paymentStatusPanel.querySelector<HTMLElement>('[data-registration-cards]')!, {
           registrationNumber: session.registrationNumber, cards: session.cards,
-          displayName: session.businessName || session.name,
         });
       }
       receiptStatus.textContent = awaiting ? 'Pendaftaran tersimpan. Silakan lanjutkan pembayaran.' : '';

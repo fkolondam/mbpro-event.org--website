@@ -35,7 +35,7 @@ export async function findRegistrationSession(env, request, kind) {
   const hash = await paymentStatusTokenHash(token);
   if (!hash) return null;
   return env.REGISTRATION_DB.prepare(`
-    SELECT r.id,r.kind,r.full_name,r.email,r.whatsapp,r.payload_json,s.transfer_json,s.token_hash,p.status AS payment_status,c.card_code,c.voucher_code,c.voucher_number
+    SELECT r.id,r.kind,r.full_name,r.created_at,r.email,r.whatsapp,r.payload_json,s.transfer_json,s.token_hash,p.status AS payment_status,c.card_code,c.voucher_code,c.voucher_number
       FROM registration_sessions s JOIN registrations r ON r.id=s.registration_id
       LEFT JOIN registration_payments p ON p.registration_id=r.id
       LEFT JOIN registration_cards c ON c.registration_id=r.id

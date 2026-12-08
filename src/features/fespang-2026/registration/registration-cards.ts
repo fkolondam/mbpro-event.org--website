@@ -8,10 +8,9 @@ export interface IssuedCards {
 interface CardSession {
   registrationNumber: string;
   cards: IssuedCards;
-  displayName: string;
 }
 
-export function mountRegistrationCards(root: HTMLElement, { registrationNumber, cards, displayName }: CardSession) {
+export function mountRegistrationCards(root: HTMLElement, { registrationNumber, cards }: CardSession) {
   const stage = root.querySelector<HTMLElement>('[data-card-stage]')!;
   const error = root.querySelector<HTMLElement>('[data-card-message]')!;
   const canvas = root.querySelector('canvas')!;
@@ -32,34 +31,16 @@ export function mountRegistrationCards(root: HTMLElement, { registrationNumber, 
       const voucher = view === 'voucher';
       const heading = voucher ? 'Voucher Undian' : 'Kartu Pendaftaran';
       const category = cards.category === 'tenant' ? 'Tenant UMKM' : 'Peserta Festival';
-      const qr = document.createElement('canvas');
-      const { toCanvas } = await import('qrcode');
-      await toCanvas(qr, voucher ? cards.voucherCode : cards.registrationCode, { width: 296, margin: 4 });
-      if (current !== renderId) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas unavailable');
-
-      ctx.fillStyle = voucher ? '#762923' : '#103e2b';
-      ctx.fillRect(0, 0, 960, 540);
-      ctx.strokeStyle = '#e0bd66';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(24, 24, 912, 492);
-      ctx.fillStyle = '#f0d08a';
-      ctx.font = '700 29px sans-serif';
-      ctx.fillText('FESPANG 2026', 62, 105);
-      ctx.fillStyle = '#fff9eb';
-      ctx.font = '700 64px Georgia, serif';
-      ctx.fillText(heading, 62, 185, 492);
-      ctx.font = '30px sans-serif';
-      ctx.fillText(category, 64, 238);
-      ctx.font = '700 28px sans-serif';
-      ctx.fillText(displayName, 64, 285, 490);
-      ctx.font = '25px sans-serif';
-      ctx.fillText(`Pendaftaran: ${registrationNumber}`, 64, 330, 490);
-      if (voucher) ctx.fillText(`Voucher: ${cards.voucherNumber}`, 64, 380, 490);
-      ctx.font = '26px Georgia, serif';
-      ctx.fillText('20 Desember 2026 · Alun-alun Kab. Bogor', 64, 462, 490);
-      ctx.drawImage(qr, 588, 120);
+      const query = new URLSearchParams({ kind: cards.category, view });
+      const response = await fetch('/api/fespang/v1/registrations/card.png?' + query);
+      if (!response.ok) throw new Error('Card unavailable');
+      const png = await createImageBitmap(await response.blob());
+      try {
+        if (current !== renderId) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas unavailable');
+        ctx.drawImage(png, 0, 0);
+      } finally { png.close(); }
       canvas.setAttribute('aria-label', `${heading}, ${category}, ${registrationNumber}${voucher ? ', ' + cards.voucherNumber : ''}`);
       stage.hidden = false;
       download.disabled = false;

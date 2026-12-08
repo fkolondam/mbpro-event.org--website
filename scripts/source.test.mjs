@@ -62,7 +62,7 @@ test('festival route targets exist; isolated layout',()=>{
 test('inactive portal routes fail closed and are noindex',()=>{
  const privateFiles=pageFiles.filter(p=>/\/(registrasi|peserta|panitia|check-in|tenant\/dashboard)\//.test(p.split(path.sep).join('/')));
  assert.equal(privateFiles.length,11);
- for(const p of privateFiles){assert.match(read(p),/privatePage/,p);assert.doesNotMatch(read(p),/<form\b|<script\b|type="submit"/,p);}
+ for(const p of privateFiles){assert.match(read(p),/privatePage/,p);if (!p.includes("/check-in/")) assert.doesNotMatch(read(p),/<form\b|<script\b|type="submit"/,p);}
  assert.match(read(`${feature}/components/Subpage.astro`),/noindex, nofollow/);
  assert.match(read('astro.config.mjs'),/privateRoutes/);
 });

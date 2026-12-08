@@ -373,7 +373,9 @@ test('four live-mode synthetic registrations reach the expected payment states w
     ]),
     REGISTRATION_PAYMENT_REVIEW_SHEET: 'integration_test:PESERTA',
     REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET: 'integration_test:TENNANT',
-    ASSETS: { fetch: async () => new Response(Buffer.from(sampleKtp, 'base64')) },
+    ASSETS: { fetch: async request => new Response(request.url.endsWith('/DejaVuSans.ttf')
+      ? readFileSync(new URL('../public/assets/fespang-2026/DejaVuSans.ttf', import.meta.url))
+      : Buffer.from(sampleKtp, 'base64')) },
   });
   const mail = [];
   env.REGISTRATION_SEND_CARD_EMAILS = 'true';
@@ -542,6 +544,9 @@ test('four live-mode synthetic registrations reach the expected payment states w
     assert.equal(message.attachments.length, 2);
     for (const attachment of message.attachments) {
       assert.deepEqual([...new Uint8Array(attachment.content, 0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+      const png = new DataView(attachment.content);
+      assert.equal(png.getUint32(16), 960);
+      assert.equal(png.getUint32(20), 540);
     }
   }
   assert.ok(issued.every(row => row.card_qr_png?.length && row.voucher_qr_png?.length && row.mail_message_id));

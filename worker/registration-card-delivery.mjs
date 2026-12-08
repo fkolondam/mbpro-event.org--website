@@ -1,3 +1,4 @@
+import { renderRegistrationCard } from './registration-card-art.mjs';
 import QRCode from 'qrcode/lib/browser.js';
 import { encode } from 'fast-png';
 
@@ -24,7 +25,7 @@ export async function archiveAndSendRegistrationCards(env) {
   const canSend = env.REGISTRATION_SEND_CARD_EMAILS === 'true' && Boolean(env.REGISTRATION_CARD_MAIL);
   const { results } = await db.prepare(`
     SELECT c.registration_id,c.card_code,c.voucher_code,c.voucher_number,
-           c.card_qr_png,c.voucher_qr_png,c.mail_message_id,r.email
+           c.card_qr_png,c.voucher_qr_png,c.mail_message_id,r.email,r.kind,r.full_name,r.created_at
     FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
     JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
     WHERE c.card_qr_png IS NULL OR c.voucher_qr_png IS NULL
@@ -48,6 +49,8 @@ export async function archiveAndSendRegistrationCards(env) {
         WHERE registration_id=? AND mail_message_id IS NULL AND mail_claim_until <= ?
       `).bind(lease, job.registration_id, now).run();
       if ((claim.meta?.changes ?? claim.changes) !== 1) continue;
+      const cardAttachment = await renderRegistrationCard(env, job);
+      const voucherAttachment = await renderRegistrationCard(env, job, true);
       const { messageId } = await env.REGISTRATION_CARD_MAIL.send({
         from: { email: 'info-fespang2026@mbpro-event.org', name: 'Informasi Festival Pangan 2026' },
         to: job.email,
@@ -56,11 +59,11 @@ export async function archiveAndSendRegistrationCards(env) {
           'Pembayaran pendaftaran FESPANG 2026 Anda telah terverifikasi.',
           `Nomor pendaftaran: ${job.registration_id}`,
           `Nomor voucher undian: ${job.voucher_number}`,
-          'Simpan kedua lampiran QR. Anda juga dapat membuka halaman pendaftaran di browser yang sama untuk mengunduh kartu lengkap.',
+          'Simpan kartu pendaftaran dan voucher undian terlampir. Keduanya juga tersedia di halaman pendaftaran pada browser yang sama.',
         ].join('\n'),
         attachments: [
-          { filename: `QR-${job.registration_id}.png`, content: card.buffer, type: 'image/png', disposition: 'attachment' },
-          { filename: `QR-${job.voucher_number}.png`, content: voucher.buffer, type: 'image/png', disposition: 'attachment' },
+          { filename: `Kartu-${job.registration_id}.png`, content: cardAttachment.buffer, type: 'image/png', disposition: 'attachment' },
+          { filename: `Voucher-${job.voucher_number}.png`, content: voucherAttachment.buffer, type: 'image/png', disposition: 'attachment' },
         ],
       });
       if (!messageId) throw new Error('Card email not acknowledged');
