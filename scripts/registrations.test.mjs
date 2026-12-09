@@ -1,5 +1,6 @@
 import test from 'node:test';
 import worker from '../worker/index.mjs';
+import { batchVoucherQR } from '../worker/tenant-batch-vouchers.mjs';
 import { syncPaymentDecisions } from '../worker/payments.mjs';
 import { maxRegistrationFileBytes } from '../worker/registration-limits.mjs';
 import assert from 'node:assert/strict';
@@ -29,6 +30,8 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0007_registration_sessions.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0008_registration_numbers.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0010_registration_cards.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0011_tenant_batch_vouchers.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0012_issue_tenant_batch_vouchers.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
@@ -454,6 +457,28 @@ test('four live-mode synthetic registrations reach the expected payment states w
 
   const submitted = [];
   const path = 'https://mbpro-event.org/api/fespang/v1/registrations';
+  const inventory = env.sqlite.prepare('SELECT count(*) AS n, count(DISTINCT qr_token) AS codes FROM tenant_batch_vouchers').get();
+  assert.deepEqual({ ...inventory }, { n: 9999, codes: 9999 });
+  const batch = env.sqlite.prepare('SELECT voucher_number,qr_token FROM tenant_batch_vouchers WHERE voucher_number=?')
+    .get('FSP-V-T-A0001');
+  const scanURL = batchVoucherQR(batch.qr_token);
+  const scan = await worker.fetch(new Request(scanURL), env);
+  assert.equal(scan.status, 200);
+  const inactive = await scan.text();
+  assert.match(inactive, /Nomor voucher valid, dengan status belum diaktifkan/);
+  const grantURL = new URL(inactive.match(/href="([^"]+)"/)[1].replaceAll('&amp;', '&'), path);
+  assert.equal(grantURL.searchParams.get('vnumber'), batch.voucher_number);
+  const tampered = new URL(grantURL);
+  tampered.searchParams.set('vnumber', 'FSP-V-T-A0002');
+  assert.equal((await worker.fetch(new Request(tampered), env)).status, 409);
+  const expired = new URL(grantURL);
+  expired.searchParams.set('grant', '1000000000.' + grantURL.searchParams.get('grant').split('.')[1]);
+  assert.equal((await worker.fetch(new Request(expired), env)).status, 409);
+  const linked = await worker.fetch(new Request(grantURL), env);
+  assert.equal(linked.status, 303);
+  assert.equal(linked.headers.get('Location'), '/events/fespang-2026/registrasi/tenant/');
+  assert.match(linked.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax; Max-Age=(259200|259199); Secure/);
+  const claimCookie = linked.headers.get('Set-Cookie').split(';')[0];
   for (const [index, kind] of ['peserta', 'peserta', 'tenant', 'tenant'].entries()) {
     const statusToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
     const payload = fixture(kind, {
@@ -482,12 +507,33 @@ test('four live-mode synthetic registrations reach the expected payment states w
       assert.deepEqual((await missingContacts.json()).fields, { email: 'invalid', whatsapp: 'invalid' });
       assert.equal(challengeChecks, 0);
     }
-    const response = await worker.fetch(new Request(path, {
-      method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }), env, { waitUntil: task => tasks.push(task) });
+    const request = (data, cookie) => new Request(path, {
+      method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+      body: JSON.stringify(data),
+    });
+    const batchClaim = index === 2;
+    const response = await worker.fetch(request(payload, batchClaim ? claimCookie : undefined), env,
+      { waitUntil: task => tasks.push(task) });
     assert.equal(response.status, 201);
     const receipt = await response.json();
+    if (batchClaim) {
+      const attached = env.sqlite.prepare('SELECT registration_id FROM tenant_batch_vouchers WHERE voucher_number=?')
+        .get(batch.voucher_number);
+      assert.equal(attached.registration_id, receipt.registrationNumber);
+      assert.equal(receipt.cards, undefined);
+      const beforePaid = await (await worker.fetch(new Request(scanURL), env)).text();
+      assert.match(beforePaid, /status belum diaktifkan/);
+      assert.doesNotMatch(beforePaid, /Buka Registrasi Tenant/);
+      assert.equal((await worker.fetch(new Request(grantURL), env)).status, 409);
+      const competing = validatePreviewRegistration(fixture('tenant'));
+      competing.details.batchVoucherNumber = batch.voucher_number;
+      const retry = await saveRegistration(env, competing, null, {
+        number: batch.voucher_number, expires: Math.floor(Date.now() / 1000) + 100,
+      });
+      assert.deepEqual(retry, { voucherUnavailable: true });
+      assert.equal(env.sqlite.prepare('SELECT count(*) AS n FROM registrations').get().n, 3);
+      assert.equal(env.sqlite.prepare('SELECT count(*) AS n FROM tenant_batch_vouchers WHERE registration_id IS NOT NULL').get().n, 1);
+    }
     assert.equal(receipt.status, 'awaiting_payment');
     assert.equal(receipt.transfer.account, '9999999999');
     assert.match(response.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax;.*Secure/);
@@ -546,7 +592,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
       cells.set(slot(kind === 'peserta' ? 'J' : 'M'), 'Sudah Bayar');
       cells.set(slot(kind === 'peserta' ? 'K' : 'N'), 'Disetujui');
     }
-    submitted.push({ kind, cookie, expected: paid ? 'paid' : 'pending_payment_verification' });
+    submitted.push({ kind, cookie, batchClaim, expected: paid ? 'paid' : 'pending_payment_verification' });
   }
 
   await worker.scheduled({}, env);
@@ -559,7 +605,16 @@ test('four live-mode synthetic registrations reach the expected payment states w
     assert.equal(session.status, record.expected);
     if (record.expected === 'paid') {
       assert.match(session.cards.registrationCode, /^FSP26-C-[a-f0-9]{32}$/);
-      assert.match(session.cards.voucherCode, /^FSP26-V-[a-f0-9]{32}$/);
+      if (record.batchClaim) {
+        assert.equal(session.cards.voucherCode, batch.qr_token);
+        assert.equal(session.cards.voucherNumber, batch.voucher_number);
+        const active = await (await worker.fetch(new Request(scanURL), env)).text();
+        assert.match(active, /Nomor voucher valid\.<\/p>/);
+        assert.doesNotMatch(active, /belum diaktifkan/);
+        assert.doesNotMatch(active, /FSP-T-[0-9]/);
+      } else {
+        assert.match(session.cards.voucherCode, /^FSP26-V-[a-f0-9]{32}$/);
+      }
       assert.equal(session.cards.category, record.kind);
       assert.match(session.cards.voucherNumber, /^FSP-V-/);
     } else {
@@ -569,6 +624,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
   const issued = env.sqlite.prepare('SELECT * FROM registration_cards ORDER BY registration_id').all();
   assert.equal(issued.length, 2);
   assert.equal(mail.length, 2);
+  assert.ok(mail.some(message => message.attachments.some(file => file.filename === 'Voucher-FSP-V-T-A0001.png')));
   for (const message of mail) {
     const registration = env.sqlite.prepare('SELECT email FROM registrations WHERE id=?')
       .get(message.subject.match(/\(([^)]+)\)$/)[1]);

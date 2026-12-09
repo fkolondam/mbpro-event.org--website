@@ -1,3 +1,4 @@
+import { batchVoucherQR } from './tenant-batch-vouchers.mjs';
 import { Resvg } from '@cf-wasm/resvg';
 import QRCode from 'qrcode/lib/browser.js';
 
@@ -26,7 +27,7 @@ function qrPath(code) {
   return { path: path.join(''), size: matrix.size + 8 };
 }
 
-export async function renderRegistrationCard(env, record, voucher = false) {
+export async function renderRegistrationCard(env, record, voucher = false, qrOrigin = undefined) {
   font ??= env.ASSETS.fetch(new Request('https://mbpro-event.org' + fontPath))
     .then(response => {
       if (!response.ok) throw new Error('Card font unavailable');
@@ -39,7 +40,7 @@ export async function renderRegistrationCard(env, record, voucher = false) {
       return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
     }).catch(error => { watermark = undefined; throw error; });
   const [fontBytes, watermarkBase64] = await Promise.all([font, watermark]);
-  const qr = qrPath(voucher ? record.voucher_code : record.card_code);
+  const qr = qrPath(voucher ? batchVoucherQR(record.voucher_code, qrOrigin) : record.card_code);
   const category = record.kind === 'tenant' ? 'Tenant UMKM' : 'Peserta Festival';
   const color = voucher ? '#762923' : '#103e2b';
   const lines = [

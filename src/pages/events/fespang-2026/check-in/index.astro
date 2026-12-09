@@ -51,6 +51,15 @@ import Subpage from "../../../../features/fespang-2026/components/Subpage.astro"
       }
       if (!response.ok) throw new Error('Verifier unavailable');
       const voucher = await response.json();
+      if (voucher.active === false) {
+        const validationURL = new URL(voucher.validationURL);
+        if (validationURL.origin !== location.origin) throw new Error('Unexpected voucher URL');
+        const link = document.createElement('a');
+        link.href = validationURL.href;
+        link.textContent = 'Lihat petunjuk pendaftaran tenant';
+        result.replaceChildren('Nomor voucher valid, dengan status belum diaktifkan. ', link);
+        return;
+      }
       result.textContent = voucher.valid
         ? `Voucher valid · ${voucher.voucher_number} · ${voucher.registration_id} · ${voucher.kind === 'tenant' ? 'Tenant UMKM' : 'Peserta Festival'}`
         : 'Voucher tidak valid.';

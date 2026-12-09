@@ -380,6 +380,7 @@ export async function initializeRegistrationPreview() {
         } else {
           const errors: Record<string, string> = {
             'duplicate-registration': 'NIK ini sudah terdaftar pada jalur tersebut.',
+            'voucher-claim-unavailable': 'Tautan voucher tidak berlaku atau voucher sudah dipakai. Pindai ulang voucher untuk melanjutkan.',
             'invalid-registration-data': 'Data pendaftaran belum sesuai. Periksa seluruh isian dan foto KTP.',
             'invalid-payment-proof': 'Bukti pembayaran belum sesuai. Unggah gambar JPG atau PNG.',
             'registration-closed': 'Pendaftaran telah ditutup.',
