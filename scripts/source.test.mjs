@@ -118,7 +118,8 @@ test('refinement 09 preserves official labels and composes the prize gallery and
  const footer=read(`${feature}/components/FestivalFooter.astro`);
  assert.match(footer,/stadium-scene/);
  assert.match(footer,/alun-alun-kab-bogor-footer\.svg/);
- assert.match(footer,/08111151984/);
+ assert.match(footer,/081111151984/);
+ assert.match(footer,/href="tel:\+6281111151984"/);
 });
 
 test('refinement 09E uses five dedicated artwork assets and preserves footer correction',()=>{
