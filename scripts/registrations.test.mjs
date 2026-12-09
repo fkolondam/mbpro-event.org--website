@@ -334,7 +334,7 @@ test('Sheets waits for all uploaded attachments and writes Drive links and revie
   const writes = [];
   t.mock.method(globalThis, 'fetch', async request => {
     if (request.url.startsWith('https://oauth2.googleapis.com/token')) return Response.json({ access_token: 'test' });
-    if (request.method === 'GET') return Response.json({ values: [] });
+    if (request.method === 'GET') return Response.json({ values: [[...Array(13).fill(''), 'PIC Internal']] });
     writes.push([decodeURIComponent(request.url), (await request.json()).values[0]]);
     return new Response(null, { status: 200 });
   });
@@ -342,11 +342,15 @@ test('Sheets waits for all uploaded attachments and writes Drive links and revie
   assert.deepEqual(writes, []);
   env.sqlite.prepare("UPDATE registration_drive_exports SET exported_at = 'done' WHERE attachment_type = 'other'").run();
   assert.deepEqual(await exportRegistrations(env), { exported: 1, failed: 0 });
-  assert.match(writes[0][0], /!A2:K2/);
-  assert.deepEqual(writes[0][1].slice(9), ['Belum dicek', 'Belum dicek']);
-  assert.equal(writes[0][1][6], 'https://drive.google.com/file/d/payment_file_id/view');
-  assert.match(writes[1][0], /!L2:M2/);
-  assert.deepEqual(writes[1][1], ['https://drive.google.com/file/d/ktp_file_id/view', 'https://drive.google.com/file/d/other_file_id/view']);
+  assert.match(writes[0][0], /!O1:O1/);
+  assert.deepEqual(writes[0][1], ['Nominal Pendaftaran']);
+  assert.match(writes[1][0], /!A2:K2/);
+  assert.deepEqual(writes[1][1].slice(9), ['Belum dicek', 'Belum dicek']);
+  assert.equal(writes[1][1][6], 'https://drive.google.com/file/d/payment_file_id/view');
+  assert.match(writes[2][0], /!L2:M2/);
+  assert.deepEqual(writes[2][1], ['https://drive.google.com/file/d/ktp_file_id/view', 'https://drive.google.com/file/d/other_file_id/view']);
+  assert.match(writes[3][0], /!O2:O2/);
+  assert.deepEqual(writes[3][1], [50000]);
 });
 
 test('payment proof is unavailable from the website even with an Access header', async () => {
@@ -433,10 +437,14 @@ test('four live-mode synthetic registrations reach the expected payment states w
       return new Response(null, { status: 200 });
     }
     if (url.pathname.includes('/values/')) {
-      const [, sheet] = decodeURIComponent(url.pathname).match(/'([^']+)'!A[12]:/);
-      const values = Array.from({ length: 5 }, (_, index) => Array.from({ length: 19 }, (_, column) =>
-        cells.get(`'${sheet}'!${String.fromCharCode(65 + column)}${index + 2}`) ?? ''));
-      if (sheet === 'TENNANT') values.unshift([...Array(11).fill(''), 'Nomor Pendaftaran']);
+      const [, sheet] = decodeURIComponent(url.pathname).match(/'([^']+)'/);
+      const values = Array.from({ length: 6 }, (_, index) => {
+        const row = Array.from({ length: 19 }, (_, column) =>
+          cells.get(`'${sheet}'!${String.fromCharCode(65 + column)}${index + 1}`) ?? '');
+        while (row.at(-1) === '') row.pop();
+        return row;
+      });
+      if (sheet === 'TENNANT') values[0][11] = 'Nomor Pendaftaran';
       return Response.json({ values });
     }
     return Response.json({ valueRanges: url.searchParams.getAll('ranges').map(range => ({
@@ -466,6 +474,13 @@ test('four live-mode synthetic registrations reach the expected payment states w
       });
       assert.equal(watermarks, 0);
       assert.equal(challengeChecks, 0);
+      const missingContacts = await worker.fetch(new Request(path, {
+        method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, email: '', whatsapp: '' }),
+      }), env);
+      assert.equal(missingContacts.status, 400);
+      assert.deepEqual((await missingContacts.json()).fields, { email: 'invalid', whatsapp: 'invalid' });
+      assert.equal(challengeChecks, 0);
     }
     const response = await worker.fetch(new Request(path, {
       method: 'POST', headers: { Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
@@ -485,6 +500,9 @@ test('four live-mode synthetic registrations reach the expected payment states w
     const row = index % 2 + 2;
     const slot = column => `'${sheet}'!${column}${row}`;
     const [statusColumn, paymentColumn, adminColumn] = kind === 'peserta' ? ['H', 'J', 'K'] : ['J', 'M', 'N'];
+    const feeColumn = kind === 'peserta' ? 'N' : 'Q';
+    assert.equal(cells.get(`'${sheet}'!${feeColumn}1`), 'Nominal Pendaftaran');
+    assert.equal(cells.get(slot(feeColumn)), receipt.transfer.amount);
     assert.equal(cells.get(slot(statusColumn)), 'Menunggu pembayaran');
     assert.equal(cells.get(slot(paymentColumn)), 'Belum dicek');
     assert.equal(cells.get(slot(adminColumn)), 'Belum dicek');
@@ -494,7 +512,11 @@ test('four live-mode synthetic registrations reach the expected payment states w
       method: 'POST', headers: { Cookie: cookie, Origin: 'https://mbpro-event.org', 'Content-Type': 'application/json' },
       body: JSON.stringify({ bankAccountHolder: 'Nama Uji', paymentProof: sampleKtp }),
     }), env, { waitUntil: task => proofTasks.push(task) });
+    const feeKey = kind === 'peserta' ? 'REGISTRATION_FEE_IDR' : 'REGISTRATION_TENANT_FEE_IDR';
+    const configuredFee = env[feeKey];
+    env[feeKey] = '9000';
     const payments = await Promise.all([upload(), upload()]);
+    env[feeKey] = configuredFee;
     for (const payment of payments) {
       assert.equal(payment.status, 200);
       assert.equal((await payment.json()).status, 'pending_payment_verification');
@@ -505,6 +527,9 @@ test('four live-mode synthetic registrations reach the expected payment states w
     assert.equal(reopened.cards, undefined);
     assert.equal(reopened.transfer, undefined);
     assert.equal((await upload()).status, 200);
+    assert.equal(cells.get(slot(feeColumn)), receipt.transfer.amount);
+    assert.equal(env.sqlite.prepare('SELECT amount_idr FROM registration_payments WHERE registration_id=?')
+      .get(receipt.registrationNumber).amount_idr, receipt.transfer.amount);
     assert.equal(cells.get(slot(statusColumn)), 'Pembayaran menunggu verifikasi');
     assert.equal(cells.get(slot(paymentColumn)), 'Belum dicek');
     assert.equal(cells.get(slot(adminColumn)), index % 2 === 0 ? 'Disetujui' : 'Belum dicek');

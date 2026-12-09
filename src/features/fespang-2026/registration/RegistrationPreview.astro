@@ -14,9 +14,9 @@ const { kind } = Astro.props;
         <div class="field-grid">
         <label>{kind === 'tenant' ? 'Nama PIC' : 'Nama sesuai KTP'} <input name="name" maxlength="120" value={sampleNames[kind]} readonly /></label>
         <label>NIK <input name="nik" inputmode="numeric" maxlength="16" pattern="0{10}[0-9]{6}" required /></label>
-        <label>Email <input type="email" name="email" maxlength="254" value={sampleIdentity.email} readonly /></label>
+        <label>Email <input type="email" name="email" autocomplete="email" maxlength="254" required value={sampleIdentity.email} readonly /></label>
         <label>Nomor WhatsApp
-          <input type="tel" name="whatsapp" maxlength="32" value={sampleIdentity.whatsapp} aria-describedby="whatsapp-followup" readonly />
+          <input type="tel" name="whatsapp" autocomplete="tel" maxlength="32" required value={sampleIdentity.whatsapp} aria-describedby="whatsapp-followup" readonly />
           <small id="whatsapp-followup">Panitia {kind === 'peserta' ? 'peserta' : 'tenant'} akan menghubungi nomor ini untuk tindak lanjut.</small>
         </label>
         </div>

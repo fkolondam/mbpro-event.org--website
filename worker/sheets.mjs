@@ -1,5 +1,18 @@
 import { googleAccessToken } from './google-oauth.mjs';
 
+const amountHeader = 'Nominal Pendaftaran';
+function registrationAmountColumn(header, rows, kind) {
+  const existing = header.findIndex(label => String(label).trim().toLowerCase() === amountHeader.toLowerCase());
+  const index = existing >= 0 ? existing : rows.reduce(
+    (width, row) => Math.max(width, row.length), Math.max(header.length, kind === 'tenant' ? 16 : 13),
+  );
+  let column = '';
+  for (let number = index + 1; number > 0; number = Math.floor((number - 1) / 26)) {
+    column = String.fromCharCode(65 + (number - 1) % 26) + column;
+  }
+  return { index, column };
+}
+
 export function sheetTargets(value) {
   if (!value) return [];
   const targets = JSON.parse(value);
@@ -40,19 +53,18 @@ export function sheetRow(registration) {
 
 async function readRows(target, token) {
   const tenant = target.kind === 'tenant';
-  const extent = tenant ? 'A1:P' : 'A2:M';
-  const range = encodeURIComponent(`'${target.sheet}'!${extent}`);
+  const range = encodeURIComponent(`'${target.sheet}'`);
   const response = await fetch(new Request(
     `https://sheets.googleapis.com/v4/spreadsheets/${target.spreadsheetId}/values/${range}?valueRenderOption=FORMULA`,
     { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual', signal: AbortSignal.timeout(10000) },
   ));
   if (!response.ok) throw new Error('Unable to read occupied sheet rows');
   const rows = (await response.json()).values ?? [];
-  if (!tenant) return rows;
-  if (String(rows[0]?.[11] ?? '').trim().toLowerCase() !== 'nomor pendaftaran') {
+  if (tenant && String(rows[0]?.[11] ?? '').trim().toLowerCase() !== 'nomor pendaftaran') {
     throw new Error('TENNANT requires Nomor Pendaftaran in column L');
   }
-  return rows.slice(1);
+  const [header = [], ...records] = rows;
+  return { header, records };
 }
 
 async function reserveRow(db, destination, registration, target, rows) {
@@ -88,36 +100,39 @@ async function reserveRow(db, destination, registration, target, rows) {
   throw new Error('Unable to reserve a sheet row');
 }
 
-async function saveRow(target, registration, token, row, currentCells) {
+async function writeCells(target, token, row, first, last, cells) {
+  const range = encodeURIComponent(`'${target.sheet}'!${first}${row}:${last}${row}`);
+  const response = await fetch(new Request(
+    `https://sheets.googleapis.com/v4/spreadsheets/${target.spreadsheetId}/values/${range}?valueInputOption=RAW`,
+    {
+      method: 'PUT',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10000),
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ values: [cells] }),
+    },
+  ));
+  if (!response.ok) throw new Error('Sheets write failed');
+}
+
+async function saveRow(target, registration, token, row, currentCells, amountColumn) {
   const tenant = target.kind === 'tenant';
   const columns = tenant ? ['A', 'N', 'O', 'P'] : ['A', 'K', 'L', 'M'];
   const values = sheetRow(registration);
-  const write = async (first, last, cells) => {
-    const range = encodeURIComponent(`'${target.sheet}'!${first}${row}:${last}${row}`);
-    const response = await fetch(new Request(
-      `https://sheets.googleapis.com/v4/spreadsheets/${target.spreadsheetId}/values/${range}?valueInputOption=RAW`,
-      {
-        method: 'PUT',
-        redirect: 'manual',
-        signal: AbortSignal.timeout(10000),
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values: [cells] }),
-      },
-    ));
-    if (!response.ok) throw new Error('Sheets write failed');
-  };
+  const write = (first, last, cells) => writeCells(target, token, row, first, last, cells);
   if (registration.already_written) {
     await write(tenant ? 'H' : 'F', tenant ? 'J' : 'H', values.slice(tenant ? 7 : 5, tenant ? 10 : 8));
-    return;
+  } else {
+    const firstReviewColumn = tenant ? 12 : 9;
+    // Sheets skips null cells, preserving any existing review or formula.
+    const defaults = [firstReviewColumn, firstReviewColumn + 1].map(index =>
+      currentCells[index] == null || currentCells[index] === '' ? 'Belum dicek' : null);
+    await write(columns[0], columns[1], [...values.slice(0, -2), ...defaults]);
+    if (registration.has_payment || registration.ktp_file_id || registration.other_file_id) {
+      await write(columns[2], columns[3], values.slice(-2));
+    }
   }
-  const firstReviewColumn = tenant ? 12 : 9;
-  // Sheets skips null cells, preserving any existing review or formula.
-  const defaults = [firstReviewColumn, firstReviewColumn + 1].map(index =>
-    currentCells[index] == null || currentCells[index] === '' ? 'Belum dicek' : null);
-  await write(columns[0], columns[1], [...values.slice(0, -2), ...defaults]);
-  if (registration.has_payment || registration.ktp_file_id || registration.other_file_id) {
-    await write(columns[2], columns[3], values.slice(-2));
-  }
+  if (amountColumn) await write(amountColumn, amountColumn, [registration.amount_idr]);
 }
 
 export async function exportRegistrations(env, registrationId, reconcile = true) {
@@ -132,6 +147,9 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
     const { results } = await env.REGISTRATION_DB.prepare(`
       SELECT r.seq, r.id, r.created_at, r.full_name, r.email, r.whatsapp, r.status, r.kind, r.payload_json, p.registration_id IS NOT NULL AS has_payment,
         ss.registration_id IS NOT NULL AS has_session,p.bank_account_holder,
+        CASE WHEN json_extract(ss.transfer_json, '$.simulation') IS NOT 1
+          THEN COALESCE(json_extract(ss.transfer_json, '$.amount'), p.amount_idr)
+        END AS amount_idr,
         ktp.drive_file_id AS ktp_file_id, proof.drive_file_id AS payment_file_id, other.drive_file_id AS other_file_id
       FROM registrations r LEFT JOIN registration_payments p ON p.registration_id = r.id
       LEFT JOIN registration_sessions ss ON ss.registration_id = r.id
@@ -143,7 +161,9 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
         AND other.exported_at IS NOT NULL AND other.deleted_at IS NULL
       LEFT JOIN registration_sheet_exports e
         ON r.seq = e.registration_seq AND e.destination = ?
-      WHERE r.kind = ? AND (e.registration_seq IS NULL OR (p.registration_id IS NOT NULL AND e.payment_exported = 0)) AND (? IS NULL OR r.id = ?)
+      WHERE r.kind = ?
+        AND (json_extract(r.payload_json, '$.sessionOwnerHash') IS NULL OR ss.registration_id IS NOT NULL)
+        AND (e.registration_seq IS NULL OR (p.registration_id IS NOT NULL AND e.payment_exported = 0)) AND (? IS NULL OR r.id = ?)
         AND (p.registration_id IS NOT NULL OR ? = 0 OR ktp.drive_file_id IS NOT NULL OR NOT EXISTS (
           SELECT 1 FROM registration_drive_exports pending_ktp
           WHERE pending_ktp.registration_id = r.id AND pending_ktp.attachment_type = 'ktp'
@@ -161,10 +181,20 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
       Number(Boolean(env.GOOGLE_DRIVE_REFRESH_TOKEN))).all();
     if (!results.length) continue;
     token ??= await googleAccessToken(env);
-    let rows;
+    let sheet;
     for (const registration of results) {
       try {
-        rows ??= await readRows(target, token);
+        sheet ??= await readRows(target, token);
+        const rows = sheet.records;
+        let amountColumn;
+        if (Number.isSafeInteger(registration.amount_idr) && registration.amount_idr > 0) {
+          const { index, column } = registrationAmountColumn(sheet.header, rows, target.kind);
+          if (!sheet.header[index]) {
+            await writeCells(target, token, 1, column, column, [amountHeader]);
+            sheet.header[index] = amountHeader;
+          }
+          amountColumn = column;
+        }
         const row = await reserveRow(env.REGISTRATION_DB, destination, registration, target, rows);
         const lease = Date.now() + 60_000;
         const db = env.REGISTRATION_DB;
@@ -178,7 +208,7 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
             SELECT payment_exported FROM registration_sheet_exports WHERE registration_seq = ? AND destination = ?
           `).bind(registration.seq, destination).first();
           if (latest && (!registration.has_payment || latest.payment_exported)) continue;
-          await saveRow(target, { ...registration, already_written: Boolean(latest) }, token, row, rows[row - 2] ?? []);
+          await saveRow(target, { ...registration, already_written: Boolean(latest) }, token, row, rows[row - 2] ?? [], amountColumn);
           const idIndex = target.kind === 'tenant' ? 11 : 8;
           rows[row - 2] ??= [];
           rows[row - 2][idIndex] = registration.id;

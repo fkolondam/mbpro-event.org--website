@@ -120,6 +120,8 @@ Apply `0004_registration_payments.sql` `0005_drive_attachments.sql` `0006_sheet_
 
 The organizer-provided REFERENSI capture defines Kategori UMKM and Kebutuhan Listrik for the public tenant form. Kota / Cabang remains free text. Status Pembayaran, Verifikasi Admin and PIC Internal are staff fields.
 
+The export appends a numeric Nominal Pendaftaran (IDR) column after the existing columns in each tab, normally PESERTA N and TENNANT Q. It uses the amount stored with the registration session, before proof is uploaded. Existing review columns keep their positions. A legacy record without a saved amount leaves the cell empty.
+
 New exports reserve the first empty row in each destination independently. Allocated rows are reused for retries, and payment review follows that allocation. Previously exported records retain their original row reference. Keep managed tabs in place; use filter views rather than moving rows.
 
 On preview, the browser workflow uses only synthetic identity documents and the supplied synthetic payment proof. Real payment instructions appear only for live registrations. The Sheets row is first exported as awaiting payment, then updated with the proof link after Drive confirms upload.
