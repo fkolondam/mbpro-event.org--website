@@ -98,7 +98,7 @@ Formulir meminta nama, NIK, foto KTP, email, dan nomor WhatsApp. Formulir pesert
 
 Foto KTP diberi watermark “Untuk registrasi kegiatan Fespang 2026”. Salinannya disimpan di server dengan akses terbatas kepada petugas panitia yang berwenang. Foto KTP disimpan sampai akhir hari ketujuh setelah acara. Data pendaftaran selain foto KTP disimpan sampai 30 hari setelah acara.
 
-Untuk meminta akses, koreksi, atau penghapusan data pribadi, hubungi panitia di 08111151984 (Oktav). Panitia dapat meminta informasi yang diperlukan untuk memverifikasi bahwa permintaan berasal dari pemilik data.
+Untuk meminta akses, koreksi, atau penghapusan data pribadi, hubungi panitia di 081111151984 (Oktav). Panitia dapat meminta informasi yang diperlukan untuk memverifikasi bahwa permintaan berasal dari pemilik data.
 
 #### Keputusan sebelum menerbitkan pemberitahuan
 
