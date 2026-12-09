@@ -16,3 +16,6 @@ test-results/
 .DS_Store
 Thumbs.db
 *.local
+
+# Private printed voucher inventory and output
+.voucher-private/

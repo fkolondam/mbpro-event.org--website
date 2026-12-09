@@ -1,3 +1,4 @@
+import { batchVoucherQR, handleBatchVoucherPage, readTenantVoucherCookie, voucherScanCode } from './tenant-batch-vouchers.mjs';
 import { renderRegistrationCard } from './registration-card-art.mjs';
 import { archiveAndSendRegistrationCards } from './registration-card-delivery.mjs';
 import { createRegistrationSession, findRegistrationSession, publicRegistrationSession, saveSessionProof, sessionCookie } from './registration-sessions.mjs';
@@ -25,7 +26,8 @@ function json(data, status = 200, headers = {}) {
 
 function previewKeys(hostname, env) {
   const local = hostname === 'localhost' || hostname === '127.0.0.1';
-  if (hostname !== previewHost && !local) return null;
+  const voucherPreviewHost = 'feature-fespang-tenant-voucher-batch-mbpro-event-org--website.franky-11a.workers.dev';
+  if (hostname !== previewHost && hostname !== voucherPreviewHost && !local) return null;
   const { TURNSTILE_SITE_KEY: sitekey, TURNSTILE_SECRET_KEY: secret } = env;
   if (sitekey || secret) return sitekey && secret ? { sitekey, secret, test: false } : null;
   return { sitekey: testSitekey, secret: testSecret, test: true };
@@ -84,13 +86,18 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (request.method === 'GET' && env.REGISTRATION_DB &&
+        (url.hostname === 'mbpro-event.org' || previewKeys(url.hostname, env))) {
+      const voucherPage = await handleBatchVoucherPage(request, env.REGISTRATION_DB, url);
+      if (voucherPage) return voucherPage;
+    }
     if (url.pathname === registrationPath + '/card.png') {
       if (request.method !== 'GET' || !env.REGISTRATION_DB ||
           (url.hostname !== 'mbpro-event.org' && !previewKeys(url.hostname, env))) return json({ error: 'not-found' }, 404);
       const row = await findRegistrationSession(env, request, url.searchParams.get('kind'));
       if (row?.payment_status !== 'paid' || !row.card_code || !row.voucher_code) return json({ error: 'not-found' }, 404);
       const voucher = url.searchParams.get('view') === 'voucher';
-      const png = await renderRegistrationCard(env, { ...row, registration_id: row.id }, voucher);
+      const png = await renderRegistrationCard(env, { ...row, registration_id: row.id }, voucher, url.origin);
       return new Response(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } });
     }
     if (url.pathname === registrationPath + '/voucher/verify') {
@@ -101,14 +108,24 @@ export default {
         return json({ error: 'not-authorized' }, 403);
       }
       const payload = await readPayload(request, 256);
-      if (typeof payload?.code !== 'string' || !/^FSP26-V-[a-f0-9]{32}$/.test(payload.code)) return json({ valid: false });
+      const voucherCode = voucherScanCode(payload?.code, url.origin);
+      if (!voucherCode) return json({ valid: false });
       const row = await env.REGISTRATION_DB.prepare(`
-        SELECT c.voucher_number,c.registration_id,r.kind
+        SELECT COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,c.registration_id,r.kind
         FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
         JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
+        LEFT JOIN tenant_batch_vouchers v ON v.registration_id=c.registration_id
         WHERE c.voucher_code=?
-      `).bind(payload.code).first();
-      return json(row ? { valid: true, ...row } : { valid: false });
+      `).bind(voucherCode).first();
+      if (row) return json({ valid: true, ...row });
+      if (voucherCode.startsWith('FSP26-A-')) {
+        const reserved = await env.REGISTRATION_DB.prepare('SELECT voucher_number FROM tenant_batch_vouchers WHERE qr_token=?')
+          .bind(voucherCode).first();
+        if (reserved) return json({
+          valid: true, active: false, ...reserved, validationURL: batchVoucherQR(voucherCode, url.origin),
+        });
+      }
+      return json({ valid: false });
     }
     if (url.pathname === registrationPath + '/session' || url.pathname === registrationPath + '/payment') {
       const canAccess = url.hostname === 'mbpro-event.org' || previewKeys(url.hostname, env);
@@ -242,7 +259,12 @@ export default {
       const existing = sessionToken && await findRegistrationSession(env, request, record.kind);
       if (existing) return json(publicRegistrationSession(existing), 200);
       if (sessionToken) record.details.sessionOwnerHash = await paymentStatusTokenHash(sessionToken);
-      const result = await saveRegistration(env, record, sessionToken ? null : ctx);
+      const voucherClaim = record.kind === 'tenant' && sessionToken
+        ? await readTenantVoucherCookie(request, env.REGISTRATION_DB) : undefined;
+      if (voucherClaim === null) return json({ error: 'voucher-claim-unavailable' }, 409);
+      if (voucherClaim) record.details.batchVoucherNumber = voucherClaim.number;
+      const result = await saveRegistration(env, record, sessionToken ? null : ctx, voucherClaim);
+      if (result.voucherUnavailable) return json({ error: 'voucher-claim-unavailable' }, 409);
       if (result.numbersExhausted) return json({ error: 'registration-numbers-exhausted' }, 503);
       if (result.duplicate) return json({ error: 'duplicate-registration' }, 409);
       if (!sessionToken) return json(result, 201);

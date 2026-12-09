@@ -75,7 +75,7 @@ async function fingerprint(nik, secret) {
   return [...new Uint8Array(signature)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function saveRegistration(env, record, ctx) {
+export async function saveRegistration(env, record, ctx, voucherClaim) {
   const legacyId = `FSP-${record.kind === 'peserta' ? 'P' : 'T'}-${record.idempotencyKey.replaceAll('-', '').toUpperCase()}`;
   // This built-in key is used solely with strictly synthetic preview identifiers.
   const hash = await fingerprint(record.nik, env.REGISTRATION_NIK_KEY ?? 'fespang-preview-only-synthetic-nik');
@@ -126,8 +126,13 @@ export async function saveRegistration(env, record, ctx) {
     canCopyDocument = true;
     await db.prepare(`
       INSERT INTO registrations (event, kind, id, nik_fingerprint, full_name, email, whatsapp, payload_json, document_key, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review') ON CONFLICT DO NOTHING
-    `).bind(event, record.kind, id, hash, record.name, record.email, record.whatsapp, payload, documentKey).run();
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review'
+      WHERE ? IS NULL OR (? > unixepoch() AND EXISTS (
+        SELECT 1 FROM tenant_batch_vouchers WHERE voucher_number = ? AND registration_id IS NULL
+      ))
+      ON CONFLICT DO NOTHING
+    `).bind(event, record.kind, id, hash, record.name, record.email, record.whatsapp, payload, documentKey, voucherClaim?.number ?? null,
+        voucherClaim?.expires ?? null, voucherClaim?.number ?? null).run();
     row = await byIdentity();
     if (!row || !sameSubmission(row)) {
       if (!row || row.id !== id) {
@@ -137,7 +142,7 @@ export async function saveRegistration(env, record, ctx) {
           if (other) await env.REGISTRATION_DOCUMENTS.delete(otherKey);
         }
       }
-      return { duplicate: true };
+      return voucherClaim && !row ? { voucherUnavailable: true } : { duplicate: true };
     }
   }
   if (!canCopyDocument) {
