@@ -1,3 +1,4 @@
+import { recoveryEndpoint } from './registration-recovery.mjs';
 import { renderRegistrationCard } from './registration-card-art.mjs';
 import { archiveAndSendRegistrationCards } from './registration-card-delivery.mjs';
 import { createRegistrationSession, findRegistrationSession, publicRegistrationSession, saveSessionProof, sessionCookie } from './registration-sessions.mjs';
@@ -84,11 +85,15 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === registrationPath + '/resume') {
+      try { return await recoveryEndpoint(request, env); }
+      catch { return json({ error: 'recovery-unavailable' }, 503); }
+    }
     if (url.pathname === registrationPath + '/card.png') {
       if (request.method !== 'GET' || !env.REGISTRATION_DB ||
           (url.hostname !== 'mbpro-event.org' && !previewKeys(url.hostname, env))) return json({ error: 'not-found' }, 404);
       const row = await findRegistrationSession(env, request, url.searchParams.get('kind'));
-      if (row?.payment_status !== 'paid' || !row.card_code || !row.voucher_code) return json({ error: 'not-found' }, 404);
+      if (row?.recovery_session || row?.payment_status !== 'paid' || !row.card_code || !row.voucher_code) return json({ error: 'not-found' }, 404);
       const voucher = url.searchParams.get('view') === 'voucher';
       const png = await renderRegistrationCard(env, { ...row, registration_id: row.id }, voucher);
       return new Response(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } });
