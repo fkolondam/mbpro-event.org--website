@@ -1,9 +1,10 @@
 import { mountRegistrationCards, type IssuedCards } from './registration-cards';
 import { maxRegistrationFileBytes } from '../../../../worker/registration-limits.mjs';
 import { sampleKtp } from '../../../../worker/registration-fixture.mjs';
+import { validRegistrationEmail, validRegistrationWhatsApp } from '../../../../worker/registration-contact.mjs';
 import { loadTurnstile } from './turnstile-preview';
 
-const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+const rupiah = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 
 function imageBase64(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -154,7 +155,7 @@ export async function initializeRegistrationPreview() {
         }
         receipt.querySelector('[data-transfer-details]')!.textContent = transfer.simulation
           ? 'Simulasi pembayaran. Gunakan file contoh tanpa melakukan transfer.'
-          : `Transfer ${currency.format(transfer.amount)} ke rekening berikut.`;
+          : `Silakan lakukan transfer sebesar Rp${rupiah.format(transfer.amount)} ke rekening resmi berikut`;
         proofSample.hidden = !transfer.simulation;
         holder.readOnly = Boolean(transfer.simulation);
         if (transfer.simulation) holder.value = 'Rekening Uji FESPANG';
@@ -231,6 +232,14 @@ export async function initializeRegistrationPreview() {
       transfer.items.add(new File([sample], 'ktp-contoh.png', { type: 'image/png' }));
       documentInput.files = transfer.files;
     });
+    if (live) {
+      for (const [name, validate] of [['email', validRegistrationEmail], ['whatsapp', validRegistrationWhatsApp]] as const) {
+        const field = form.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
+        const validateContact = () => field.setCustomValidity(field.value && !validate(field.value) ? fieldMessages[name] : '');
+        field.addEventListener('input', validateContact);
+        field.addEventListener('change', validateContact);
+      }
+    }
     const categorySelect = form.querySelector<HTMLSelectElement>('select[name=categoryChoice]');
     if (live && categorySelect) {
       form.querySelector('[data-preview-category]')?.remove();

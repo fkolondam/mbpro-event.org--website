@@ -1,3 +1,4 @@
+import { normalizeRegistrationWhatsApp, validRegistrationEmail, validRegistrationWhatsApp } from './registration-contact.mjs';
 import { tenantCategories } from './registration-reference.mjs';
 import { decodePaymentProof, normalizePaymentProof } from './payments.mjs';
 import { maxEncodedRegistrationFile } from './registration-limits.mjs';
@@ -34,13 +35,13 @@ export function validateLiveRegistration(payload, noticeVersion, errors = {}) {
   if (payload.privacy !== true) errors.privacy = 'required';
   const { kind, idempotencyKey, nik, name, document, healthy } = payload;
   const email = typeof payload.email === 'string' ? payload.email.trim() : '';
-  const whatsapp = typeof payload.whatsapp === 'string' ? payload.whatsapp.replace(/[\s().-]/g, '') : '';
+  const whatsapp = normalizeRegistrationWhatsApp(payload.whatsapp);
   const validText = (value, limit) => typeof value === 'string' && value.trim().length > 0 &&
     value.length <= limit && !/[\x00-\x1f\x7f]/.test(value);
   if (!/^[1-9]\d{15}$/.test(typeof nik === 'string' ? nik : '')) errors.nik = 'invalid';
   if (!validText(name, 120)) errors.name = 'invalid';
-  if (!validText(email, 254) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'invalid';
-  if (!/^\+?\d{8,16}$/.test(whatsapp)) errors.whatsapp = 'invalid';
+  if (!validRegistrationEmail(email)) errors.email = 'invalid';
+  if (!validRegistrationWhatsApp(whatsapp)) errors.whatsapp = 'invalid';
   if (typeof idempotencyKey !== 'string' ||
       !/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/.test(idempotencyKey)) {
     errors.form = 'invalid-session';
