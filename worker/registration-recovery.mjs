@@ -17,10 +17,11 @@ export async function issueRecoveryLink(env, row) {
   if (!Number.isFinite(expiry) || expiry <= Date.now()) throw new Error('Recovery expiry unavailable');
   const token = randomToken();
   const hash = await paymentStatusTokenHash(token);
-  await env.REGISTRATION_DB.prepare(`
+  const inserted = await env.REGISTRATION_DB.prepare(`
     INSERT INTO registration_recovery_tokens(token_hash,registration_id,registration_seq,expires_at)
     SELECT ?,id,seq,? FROM registrations WHERE id=? AND seq=? AND status NOT IN ('rejected','cancelled')
   `).bind(hash, Math.floor(expiry/1000),row.registration_id,row.registration_seq).run();
+  if ((inserted.meta?.changes ?? inserted.changes) !== 1) throw new Error('Recovery registration unavailable');
   return 'https://mbpro-event.org' + endpoint + '#' + token;
 }
 function reply(data,status=200,extra={}) {
@@ -61,16 +62,17 @@ button.addEventListener('click',async()=>{button.disabled=true;try{const r=await
   `).bind(hash,now).first();
   if(!row)return reply({error:'invalid-link'},404);
   const session=randomToken(), sessionHash=await paymentStatusTokenHash(session);
-  // Recovery rotates the existing session, invalidating older browser cookies.
+  // Insert independent session; database trigger atomically enforces the cap.
   const result=await db.prepare(`
-    UPDATE registration_sessions SET token_hash=?,expires_at=?
-    WHERE registration_id=? AND EXISTS (
-      SELECT 1 FROM registration_recovery_tokens t JOIN registrations r
+    INSERT INTO registration_recovery_sessions
+      (token_hash,registration_id,registration_seq,recovery_token_hash,created_at,expires_at)
+    SELECT ?,r.id,r.seq,t.token_hash,?,MIN(t.expires_at,?)
+    FROM registration_recovery_tokens t JOIN registrations r
       ON r.id=t.registration_id AND r.seq=t.registration_seq
-      WHERE t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>? AND r.id=?
-      AND r.status NOT IN ('rejected','cancelled')
-    )
-  `).bind(sessionHash,Math.min(row.expires_at,now+30*86400),row.id,hash,now,row.id).run();
+    JOIN registration_sessions s ON s.registration_id=r.id
+    WHERE t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>?
+      AND r.id=? AND r.seq=? AND r.status NOT IN ('rejected','cancelled')
+  `).bind(sessionHash,now,now+30*86400,hash,now,row.id,row.seq).run();
   if((result.meta?.changes??result.changes)!==1)return reply({error:'invalid-link'},404);
-  return reply({redirect:base+(row.kind==='tenant'?'tenant/':'')},200,{'Set-Cookie':sessionCookie(row.kind,session,true)});
+  return reply({redirect:base+(row.kind==='tenant'?'tenant/':'')},200,{'Set-Cookie':sessionCookie(row.kind,session,true,Math.min(row.expires_at-now,30*86400))});
 }
