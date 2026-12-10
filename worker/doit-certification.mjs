@@ -38,5 +38,5 @@ export async function handleDoitCertification(request,env,transport=fetch) {
     const read=await client.getPayment(first.id);
     if(read.id!==first.id||read.reference!==reference||read.amount!==body.amount)throw Error('payment-mismatch');
     return json({ok:true,create:'PASS',idempotency:'PASS',get:'PASS',id:read.id,reference:read.reference,amount:read.amount,total_amount:read.total_amount,status:read.status,expires_at:read.expires_at});
-  }catch(error){return json({ok:false,stage,provider_status:Number.isInteger(error.status)?error.status:null},502);}
+  }catch(error){return json({ok:false,stage,provider_status:Number.isInteger(error.status)?error.status:null, ...(error.category ? {category:error.category}: {})},502);}
 }
