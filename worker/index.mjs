@@ -1,3 +1,4 @@
+import { handleDoitCertification } from './doit-certification.mjs';
 import { handleDoitWebhook } from './doit-webhook.mjs';
 import { batchVoucherQR, handleBatchVoucherPage, readTenantVoucherCookie, voucherScanCode } from './tenant-batch-vouchers.mjs';
 import { renderRegistrationCard } from './registration-card-art.mjs';
@@ -87,6 +88,7 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/fespang/v1/payments/doit/certification') return handleDoitCertification(request, env);
     if (url.pathname === '/api/fespang/v1/payments/doit/webhook') return handleDoitWebhook(request, env);
     if (request.method === 'GET' && env.REGISTRATION_DB &&
         (url.hostname === 'mbpro-event.org' || previewKeys(url.hostname, env))) {
