@@ -1,6 +1,6 @@
 // S02 certification client. Live keys deliberately rejected until production gate.
 const origin = 'https://pay.doit.id';
-export function doitClient(env, transport = fetch) {
+export function doitClient(env, transport = (...args) => globalThis.fetch(...args)) {
   const key = env.DOIT_API_KEY;
   if (env.DOIT_MODE !== 'sandbox' || !/^pb_test_\S+$/.test(key ?? '')) throw new Error('Doit sandbox configuration required');
   async function request(path, body, idem) {
@@ -11,9 +11,15 @@ export function doitClient(env, transport = fetch) {
       headers['Idempotency-Key'] = idem;
     }
     let response;
-    try { response = await transport(origin + path, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(10000) }); } catch (cause) {
+    try { response = await transport(origin + path, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(10000) }); } catch (cause) {
       const error = new Error('Doit transport failed');
       error.category = ['TimeoutError','AbortError'].includes(cause?.name) ? 'timeout' : 'transport';
+      error.detail = /illegal invocation/i.test(String(cause?.message)) ? 'illegal-invocation' : /timeout.*not a function/i.test(String(cause?.message)) ? 'timeout-api-unavailable' : /network|dns|connect|tls|ssl/i.test(String(cause?.message)) ? 'network' : 'unclassified';
+      throw error;
+    }
+    if (response.status >= 300 && response.status < 400) {
+      const error = new Error('Doit redirect rejected');
+      error.category = 'redirect'; error.status = response.status;
       throw error;
     }
     if (!response.ok) {
