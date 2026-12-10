@@ -32,8 +32,8 @@ async function readBounded(request) {
 }
 const reply = (status) => new Response(null, {status, headers: {'Cache-Control':'no-store'}});
 export async function handleDoitWebhook(request, env) {
-  // Dedicated certification storage only: never bind this to registration DB.
-  if (env.DOIT_MODE !== 'sandbox' || env.DOIT_ENABLED !== 'true' || !env.DOIT_SANDBOX_DB || !env.DOIT_WEBHOOK_SECRET ||
+  // Only the explicitly configured Doit branch preview may accept certification events.
+  if (env.REGISTRATION_LIVE === 'true' || !/^feature-fespang-doit-payment-verificat[a-z-]*-mbpro-event-org--website\.franky-11a\.workers\.dev$/.test(new URL(request.url).hostname) || env.DOIT_MODE !== 'sandbox' || env.DOIT_ENABLED !== 'true' || !env.REGISTRATION_DB || !env.DOIT_WEBHOOK_SECRET ||
       !/^pb_test_\S+$/.test(env.DOIT_API_KEY ?? '') || new URL(request.url).hostname !== env.DOIT_SANDBOX_HOST) return reply(404);
   if (request.method !== 'POST') return reply(405);
   try {
@@ -47,11 +47,11 @@ export async function handleDoitWebhook(request, env) {
     // Store only identifiers/status; no customer details or raw payload.
     const field = (v) => typeof v === 'string' && v.length <= 200 ? v : null;
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', raw)), b => b.toString(16).padStart(2,'0')).join('');
-    await env.DOIT_SANDBOX_DB.prepare(`INSERT INTO doit_webhook_receipts
+    await env.REGISTRATION_DB.prepare(`INSERT INTO doit_webhook_receipts
       (event_id,event_type,payment_id,reference,payment_status,body_hash)
       VALUES (?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING`)
       .bind(event.id,event.type,field(data?.id),field(data?.reference),field(data?.status),digest).run();
-    const saved = await env.DOIT_SANDBOX_DB.prepare('SELECT body_hash FROM doit_webhook_receipts WHERE event_id=?').bind(event.id).first();
+    const saved = await env.REGISTRATION_DB.prepare('SELECT body_hash FROM doit_webhook_receipts WHERE event_id=?').bind(event.id).first();
     // Conflicting payload under a reused ID must not be silently accepted.
     return reply(saved?.body_hash === digest ? 204 : 409);
   } catch { return reply(503); }
