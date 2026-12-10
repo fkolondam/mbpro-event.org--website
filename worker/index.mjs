@@ -93,7 +93,7 @@ export default {
       if (request.method !== 'GET' || !env.REGISTRATION_DB ||
           (url.hostname !== 'mbpro-event.org' && !previewKeys(url.hostname, env))) return json({ error: 'not-found' }, 404);
       const row = await findRegistrationSession(env, request, url.searchParams.get('kind'));
-      if (row?.recovery_session || row?.payment_status !== 'paid' || !row.card_code || !row.voucher_code) return json({ error: 'not-found' }, 404);
+      if (row?.payment_status !== 'paid' || !row.card_code || !row.voucher_code) return json({ error: 'not-found' }, 404);
       const voucher = url.searchParams.get('view') === 'voucher';
       const png = await renderRegistrationCard(env, { ...row, registration_id: row.id }, voucher);
       return new Response(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } });
