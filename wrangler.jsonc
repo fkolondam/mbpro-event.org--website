@@ -21,21 +21,40 @@
     "REGISTRATION_BANK_ACCOUNT": "0020306416",
     "REGISTRATION_BANK_HOLDER": "PT MEOW PROJECT EVENT MANAGEMENT"
   },
-  "send_email": [{ "name": "REGISTRATION_CARD_MAIL", "allowed_sender_addresses": ["info-fespang2026@mbpro-event.org"] }],
-  "triggers": { "crons": ["*/5 * * * *"] },
-  "images": { "binding": "REGISTRATION_IMAGES" },
-  "d1_databases": [{
-    "binding": "REGISTRATION_DB",
-    "database_name": "fespang-registration-production",
-    "database_id": "2346cb23-05c5-4ba8-998f-ab28804684f0",
-    "migrations_dir": "migrations"
-  }],
-  "r2_buckets": [{
-    "binding": "REGISTRATION_DOCUMENTS",
-    "bucket_name": "fespang-registration-production-private"
-  }],
+  "send_email": [
+    {
+      "name": "REGISTRATION_CARD_MAIL",
+      "allowed_sender_addresses": [
+        "info-fespang2026@mbpro-event.org"
+      ]
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
+  },
+  "images": {
+    "binding": "REGISTRATION_IMAGES"
+  },
+  "d1_databases": [
+    {
+      "binding": "REGISTRATION_DB",
+      "database_name": "fespang-registration-production",
+      "database_id": "2346cb23-05c5-4ba8-998f-ab28804684f0",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "REGISTRATION_DOCUMENTS",
+      "bucket_name": "fespang-registration-production-private"
+    }
+  ],
   "previews": {
-    "images": { "binding": "REGISTRATION_IMAGES" },
+    "images": {
+      "binding": "REGISTRATION_IMAGES"
+    },
     "d1_databases": [
       {
         "binding": "REGISTRATION_DB",
@@ -49,7 +68,12 @@
         "binding": "REGISTRATION_DOCUMENTS",
         "bucket_name": "fespang-registration-staging-private"
       }
-    ]
+    ],
+    "vars": {
+      "DOIT_ENABLED": "true",
+      "DOIT_MODE": "sandbox",
+      "DOIT_SANDBOX_HOST": "feature-fespang-doit-payment-verificat-mbpro-event-org--website.franky-11a.workers.dev"
+    }
   },
   "main": "./worker/index.mjs",
   "env": {
