@@ -10,14 +10,24 @@ export function doitClient(env, transport = fetch) {
       headers['Content-Type'] = 'application/json';
       headers['Idempotency-Key'] = idem;
     }
-    const response = await transport(origin + path, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(10000) });
+    let response;
+    try { response = await transport(origin + path, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(10000) }); } catch (cause) {
+      const error = new Error('Doit transport failed');
+      error.category = ['TimeoutError','AbortError'].includes(cause?.name) ? 'timeout' : 'transport';
+      throw error;
+    }
     if (!response.ok) {
       const error = new Error('Doit HTTP ' + response.status);
       error.status = response.status;
       error.retryAfter = response.headers.get('Retry-After');
       throw error;
     }
-    return response.json();
+    try { return await response.json(); } catch {
+      const error = new Error('Doit response is not JSON');
+      error.category = 'invalid-json';
+      error.status = response.status;
+      throw error;
+    }
   }
   return {
     methods: () => request('/v1/methods'),
