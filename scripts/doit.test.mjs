@@ -27,13 +27,15 @@ test('signature checks exact bytes and rejects malformed or forged headers',asyn
 test('webhook duplicates acknowledged, forged signature rejected, storage failure retried',async()=>{
  const rows=new Map();
  const db={prepare(sql){return {bind(...args){return {async run(){if(!rows.has(args[0]))rows.set(args[0],args[5]);},async first(){return {body_hash:rows.get(args[0])};}}}}}};
- const cfg={...env,DOIT_ENABLED:'true',DOIT_SANDBOX_HOST:'sandbox.example.com',DOIT_WEBHOOK_SECRET:secret,DOIT_SANDBOX_DB:db};
- const req=(body=raw,signature=sign(body))=>new Request('https://sandbox.example.com/api/fespang/v1/payments/doit/webhook',{method:'POST',body,headers:{'PayBridge-Signature':signature}});
+ const cfg={...env,DOIT_ENABLED:'true',DOIT_SANDBOX_HOST:'feature-fespang-doit-payment-verificat-mbpro-event-org--website.franky-11a.workers.dev',DOIT_WEBHOOK_SECRET:secret,REGISTRATION_DB:db};
+ const req=(body=raw,signature=sign(body))=>new Request('https://feature-fespang-doit-payment-verificat-mbpro-event-org--website.franky-11a.workers.dev/api/fespang/v1/payments/doit/webhook',{method:'POST',body,headers:{'PayBridge-Signature':signature}});
  assert.equal((await handleDoitWebhook(req(),cfg)).status,204);
  assert.equal((await handleDoitWebhook(req(),cfg)).status,204);
  assert.equal(rows.size,1);
+ assert.equal((await handleDoitWebhook(req(),{...cfg,REGISTRATION_LIVE:'true'})).status,404);
+ assert.equal((await handleDoitWebhook(new Request('https://mbpro-event.org/api/fespang/v1/payments/doit/webhook',{method:'POST'}),{...cfg,DOIT_SANDBOX_HOST:'mbpro-event.org'})).status,404);
  assert.equal((await handleDoitWebhook(req(raw,'invalid'),cfg)).status,401);
  assert.equal((await handleDoitWebhook(req(raw+' '),cfg)).status,409);
  assert.equal((await handleDoitWebhook(req(),{...cfg,DOIT_ENABLED:'false'})).status,404);
- assert.equal((await handleDoitWebhook(req(),{...cfg,DOIT_SANDBOX_DB:{prepare(){throw Error('offline');}}})).status,503);
+ assert.equal((await handleDoitWebhook(req(),{...cfg,REGISTRATION_DB:{prepare(){throw Error('offline');}}})).status,503);
 });
