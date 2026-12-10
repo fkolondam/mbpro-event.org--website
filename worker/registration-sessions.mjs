@@ -46,13 +46,14 @@ export async function findRegistrationSession(env, request, kind) {
   return env.REGISTRATION_DB.prepare(`
     SELECT r.seq AS registration_seq,1 AS recovery_session,r.id,r.kind,r.full_name,r.created_at,
       r.email,r.whatsapp,r.payload_json,s.transfer_json,rs.token_hash,p.status AS payment_status,
-      NULL AS card_code,NULL AS voucher_code,NULL AS voucher_number
+      c.card_code,c.voucher_code,c.voucher_number
     FROM registration_recovery_sessions rs
     JOIN registrations r ON r.id=rs.registration_id AND r.seq=rs.registration_seq
     JOIN registration_sessions s ON s.registration_id=r.id
     JOIN registration_recovery_tokens t ON t.token_hash=rs.recovery_token_hash
       AND t.registration_id=r.id AND t.registration_seq=r.seq
     LEFT JOIN registration_payments p ON p.registration_id=r.id
+    LEFT JOIN registration_cards c ON c.registration_id=r.id
     WHERE rs.token_hash=? AND rs.expires_at>? AND r.kind=?
       AND t.revoked_at IS NULL AND t.expires_at>?
       AND r.status NOT IN ('rejected','cancelled')
@@ -65,7 +66,7 @@ export function publicRegistrationSession(row) {
     businessName: JSON.parse(row.payload_json).businessName,
     status: row.payment_status ?? 'awaiting_payment',
     ...(row.payment_status ? {} : { transfer }),
-    ...(!row.recovery_session && row.payment_status === 'paid' && row.card_code && row.voucher_code ? {
+    ...(row.payment_status === 'paid' && row.card_code && row.voucher_code ? {
       cards: {
         category: row.kind,
         registrationCode: row.card_code,
