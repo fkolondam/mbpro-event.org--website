@@ -8,6 +8,7 @@
     "binding": "ASSETS",
     "run_worker_first": [
       "/api/fespang/v1/registration-preview/*",
+      "/api/fespang/v1/payments/doit/*",
       "/events/fespang-2026/registrasi/tenant/",
       "/api/fespang/v1/registrations",
       "/api/fespang/v1/registrations/*"
