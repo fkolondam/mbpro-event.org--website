@@ -74,14 +74,25 @@ async function readPayload(request, limit) {
 }
 
 export default {
-  async scheduled(_controller, env) {
-    if (env.REGISTRATION_PAYMENT_REVIEW_SHEET && env.REGISTRATION_LIVE === 'true') {
-      await exportDocuments(env).catch(() => console.warn('Drive attachment export pending retry'));
-      await exportRegistrations(env).catch(() => console.warn('Registration export pending retry'));
-      await syncPaymentDecisions(env).catch(() => console.warn('Payment review sync pending retry'));
-      await archiveAndSendRegistrationCards(env).catch(() => console.warn('Registration card delivery pending retry'));
-      await exportRenderedCardLinks(env).catch(() => console.warn('Rendered card links export pending retry'));
+  async scheduled(controller, env) {
+    const live = env.REGISTRATION_PAYMENT_REVIEW_SHEET && env.REGISTRATION_LIVE === 'true';
+    if (controller.cron === '* * * * *') {
+      if (live) await exportDocuments(env, null, true).catch(() => console.warn('Rendered Drive export pending retry'));
+      return;
     }
+    if (controller.cron === '1-59/5 * * * *') {
+      if (live) {
+        await exportRegistrations(env).catch(() => console.warn('Registration export pending retry'));
+        await syncPaymentDecisions(env).catch(() => console.warn('Payment review sync pending retry'));
+        await exportRenderedCardLinks(env).catch(() => console.warn('Rendered card links export pending retry'));
+      }
+      return;
+    }
+    if (controller.cron === '2-59/5 * * * *') {
+      if (live) await archiveAndSendRegistrationCards(env).catch(() => console.warn('Registration card delivery pending retry'));
+      return;
+    }
+    if (live) await exportDocuments(env).catch(() => console.warn('Drive attachment export pending retry'));
     const result = await purgeExpiredDocuments(env);
     if (result.failed) console.warn('KTP retention cleanup has pending items');
   },

@@ -35,7 +35,7 @@ export async function archiveAndSendRegistrationCards(env) {
     LEFT JOIN tenant_batch_vouchers v ON v.registration_id=c.registration_id
     WHERE c.card_qr_png IS NULL OR c.voucher_qr_png IS NULL
       OR (? = 1 AND c.mail_message_id IS NULL AND c.mail_claim_until <= ?)
-    ORDER BY c.issued_at,c.registration_id LIMIT 20
+    ORDER BY c.issued_at,c.registration_id LIMIT 1
   `).bind(Number(canSend), Date.now()).all();
 
   for (const job of results) {

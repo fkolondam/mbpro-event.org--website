@@ -597,7 +597,9 @@ test('four live-mode synthetic registrations reach the expected payment states w
     submitted.push({ kind, cookie, batchClaim, expected: paid ? 'paid' : 'pending_payment_verification' });
   }
 
-  await worker.scheduled({}, env);
+  await worker.scheduled({cron:'*/5 * * * *'}, env);
+  await worker.scheduled({cron:'1-59/5 * * * *'}, env);
+  for (let i=0;i<2;i++) await worker.scheduled({cron:'2-59/5 * * * *'}, env);
   for (const record of submitted) {
     const response = await worker.fetch(new Request(`${path}/session?kind=${record.kind}`, {
       headers: { Cookie: record.cookie },
@@ -643,7 +645,12 @@ test('four live-mode synthetic registrations reach the expected payment states w
     }
   }
   assert.ok(issued.every(row => row.card_qr_png?.length && row.voucher_qr_png?.length && row.mail_message_id));
-  await worker.scheduled({}, env);
+  await worker.scheduled({cron:'*/5 * * * *'}, env);
+  await worker.scheduled({cron:'* * * * *'}, env);
+  assert.equal(drive.size, 13);
+  for (let i=0;i<3;i++) await worker.scheduled({cron:'* * * * *'}, env);
+  await worker.scheduled({cron:'1-59/5 * * * *'}, env);
+  await worker.scheduled({cron:'2-59/5 * * * *'}, env);
   assert.deepEqual(env.sqlite.prepare('SELECT * FROM registration_cards ORDER BY registration_id').all(), issued);
   assert.equal(mail.length, 2);
   assert.equal(drive.size, 16);
@@ -658,7 +665,8 @@ test('four live-mode synthetic registrations reach the expected payment states w
       assert.equal(cells.get(`'${sheet}'!${column}3`), undefined);
     }
   }
-  await worker.scheduled({}, env);
+  await worker.scheduled({cron:'* * * * *'}, env);
+  await worker.scheduled({cron:'1-59/5 * * * *'}, env);
   assert.equal(drive.size, 16);
   assert.equal(mail.length, 2);
   assert.equal(watermarks, 4);
