@@ -506,7 +506,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
         body: JSON.stringify({ ...payload, email: '', whatsapp: '' }),
       }), env);
       assert.equal(missingContacts.status, 400);
-      assert.deepEqual((await missingContacts.json()).fields, { email: 'invalid', whatsapp: 'invalid' });
+      assert.deepEqual((await missingContacts.json()).fields, { whatsapp: 'invalid' });
       assert.equal(challengeChecks, 0);
     }
     const request = (data, cookie) => new Request(path, {
@@ -777,4 +777,69 @@ test('manual import is separately authenticated, idempotent, and shares normal r
   assert.equal(base.values[12],'Sudah Bayar');
   assert.equal(base.values[13],'Disetujui');
   assert.equal(base.values[8],'https://drive.google.com/file/d/manual_proof_id/view');
+});
+
+test('live registration without optional identity fields keeps distinct requests and does not fabricate files', async () => {
+  const env = environment();
+  const initial = fixture('peserta', {nik:'',email:'',document:'',privacy:true,noticeVersion:'v1'});
+  const first = validateLiveRegistration(initial,'v1');
+  assert.ok(first);
+  assert.equal(first.documentBytes,null);
+  assert.equal(first.nik,'');
+  assert.equal(first.email,'');
+  assert.equal(validateLiveRegistration({...initial,whatsapp:''},'v1'),null);
+  assert.equal(validateLiveRegistration({...initial,nik:'123'},'v1'),null);
+  const registered = await saveRegistration(env,first);
+  assert.equal(registered.registrationNumber,'FSP-P-00001');
+  assert.equal((await saveRegistration(env,first)).registrationNumber,registered.registrationNumber);
+  assert.equal((await saveRegistration(env,validateLiveRegistration({...initial,idempotencyKey:crypto.randomUUID()},'v1'))).registrationNumber,'FSP-P-00002');
+  assert.equal(env.files.size,0);
+  assert.equal(env.sqlite.prepare('SELECT count(*) AS n FROM registration_drive_exports').get().n,0);
+  assert.equal(env.sqlite.prepare('SELECT count(*) AS n FROM registrations').get().n,2);
+});
+
+test('participant correction clears only its own sheet and document records and restarts the empty participant lane', async t => {
+  const env = environment();
+  const {deleteUnverifiedParticipant} = await import('../worker/registration-correction.mjs');
+  env.REGISTRATION_DB.batch = async statements => {
+    env.sqlite.exec('BEGIN');
+    try {
+      const results=[];
+      for (const statement of statements) results.push(await statement.run());
+      env.sqlite.exec('COMMIT');
+      return results;
+    } catch(error) { env.sqlite.exec('ROLLBACK'); throw error; }
+  };
+  Object.assign(env, {
+    GOOGLE_OAUTH_CLIENT_ID:'test-client', GOOGLE_OAUTH_CLIENT_SECRET:'test-secret',
+    GOOGLE_OAUTH_REFRESH_TOKEN:'test-refresh', GOOGLE_DRIVE_REFRESH_TOKEN:'drive-refresh',
+    GOOGLE_DRIVE_PESERTA_FOLDER_ID:'folder_peserta', GOOGLE_DRIVE_TENANT_FOLDER_ID:'folder_tenant',
+    GOOGLE_SHEETS_TARGETS:JSON.stringify([{spreadsheetId:'test_sheet_id',sheet:'PESERTA'}]),
+  });
+  const participant=await saveRegistration(env,validatePreviewRegistration(fixture()));
+  const tenant=await saveRegistration(env,validatePreviewRegistration(fixture('tenant')));
+  const row=env.sqlite.prepare('SELECT seq,full_name,document_key FROM registrations WHERE id=?').get(participant.registrationNumber);
+  env.sqlite.prepare("INSERT INTO registration_sheet_rows(destination,registration_seq,sheet_row) VALUES ('test_sheet_id:PESERTA',?,2)").run(row.seq);
+  env.sqlite.prepare("INSERT INTO registration_sheet_exports(destination,registration_seq,payment_exported) VALUES ('test_sheet_id:PESERTA',?,1)").run(row.seq);
+  env.sqlite.prepare("UPDATE registration_drive_exports SET drive_file_id='test_ktp_file',folder_id='folder_peserta',exported_at='done' WHERE registration_id=?").run(participant.registrationNumber);
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async request=>{
+    const url=new URL(request.url);
+    if(url.hostname==='oauth2.googleapis.com') return Response.json({access_token:'test'});
+    calls.push([request.method,decodeURIComponent(url.pathname)]);
+    if(url.hostname==='sheets.googleapis.com' && request.method==='GET') {
+      const values=Array(9).fill('');values[8]=participant.registrationNumber;return Response.json({values:[values]});
+    }
+    if(url.hostname==='www.googleapis.com' && request.method==='GET') return Response.json({parents:['folder_peserta'],appProperties:{registrationId:participant.registrationNumber,attachmentType:'ktp'}});
+    return new Response(null,{status:200});
+  });
+  assert.equal(await deleteUnverifiedParticipant(env,{registrationNumber:participant.registrationNumber,expectedName:'wrong',confirmed:true}),null);
+  assert.equal(await deleteUnverifiedParticipant(env,{registrationNumber:tenant.registrationNumber,expectedName:sampleNames.tenant,confirmed:true}),null);
+  const result=await deleteUnverifiedParticipant(env,{registrationNumber:participant.registrationNumber,expectedName:row.full_name,confirmed:true});
+  assert.equal(result.nextParticipantNumber,1);
+  assert.ok(calls.some(([method,path])=>method==='POST'&&path.includes("'PESERTA'!2:2:clear")));
+  assert.ok(calls.some(([method,path])=>method==='DELETE'&&path.endsWith('/test_ktp_file')));
+  assert.equal(env.files.has(row.document_key),false);
+  assert.equal(env.sqlite.prepare('SELECT count(*) AS n FROM registrations WHERE kind=?').get('tenant').n,1);
+  assert.equal((await saveRegistration(env,validatePreviewRegistration(fixture()))).registrationNumber,'FSP-P-00001');
 });

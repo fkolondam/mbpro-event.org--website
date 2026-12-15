@@ -125,7 +125,7 @@ export async function exportDocuments(env, registrationId = null, renderedOnly =
     SELECT e.registration_id, e.attachment_type, e.drive_file_id, e.folder_id, r.kind, r.full_name,
       COALESCE(e.object_key, r.document_key) AS document_key
     FROM registration_drive_exports e JOIN registrations r ON r.id = e.registration_id
-    WHERE e.exported_at IS NULL AND e.deleted_at IS NULL AND (? IS NULL OR e.registration_id = ?)
+    WHERE e.exported_at IS NULL AND e.deleted_at IS NULL AND r.status <> 'cancelled' AND (? IS NULL OR e.registration_id = ?)
       AND (? = 1 OR e.attachment_type != 'ktp')
       AND (e.attachment_type IN ('card', 'voucher')) = ?
       ORDER BY r.seq,e.attachment_type LIMIT ?
