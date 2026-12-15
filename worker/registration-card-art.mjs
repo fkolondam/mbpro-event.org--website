@@ -42,6 +42,7 @@ export async function renderRegistrationCard(env, record, voucher = false, qrOri
   const [fontBytes, watermarkBase64] = await Promise.all([font, watermark]);
   const qr = qrPath(voucher ? batchVoucherQR(record.voucher_code, qrOrigin) : record.card_code);
   const category = record.kind === 'tenant' ? 'Tenant UMKM' : 'Peserta Festival';
+  const eventDateLabel = record.event_date === '2026-12-20' ? '20 Desember 2026' : '27 Desember 2026';
   const color = voucher ? '#762923' : '#103e2b';
   const lines = [
     ['NAMA PENDAFTAR', record.full_name],
@@ -70,7 +71,7 @@ export async function renderRegistrationCard(env, record, voucher = false, qrOri
       <text x="66" y="196" font-size="22">${category}</text>
       <path d="M66 216H535" stroke="#e0bd66" opacity=".65"/>
       ${fields}
-      <text x="66" y="484" fill="#f2d289" font-size="18">20 Desember 2026 · Alun-alun Kab. Bogor</text>
+      <text x="66" y="484" fill="#f2d289" font-size="18">${eventDateLabel} · Alun-alun Kab. Bogor</text>
       <rect x="580" y="101" width="300" height="324" rx="15" fill="#fff"/>
       <svg x="593" y="116" width="274" height="274" viewBox="0 0 ${qr.size} ${qr.size}" shape-rendering="crispEdges"><path d="${qr.path}" fill="#111"/></svg>
       <text x="730" y="406" text-anchor="middle" font-size="16" fill="#17362a">${voucher ? 'Validasi di web FESPANG' : 'Tunjukkan kepada panitia'}</text>

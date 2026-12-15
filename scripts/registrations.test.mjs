@@ -33,6 +33,7 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0011_tenant_batch_vouchers.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0012_issue_tenant_batch_vouchers.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0013_rendered_card_exports.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0014_event_date_preserve_issued_cards.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
@@ -694,4 +695,78 @@ test('a preview registration without payment exports its KTP link after Drive is
   assert.equal(writes[0][1][6], '');
   assert.match(writes[1][0], /!L2:M2/);
   assert.deepEqual(writes[1][1], ['https://drive.google.com/file/d/ktp_file_id/view', '']);
+});
+
+test('manual import is separately authenticated, idempotent, and shares normal registration numbering', async t => {
+  const env = Object.assign(environment(), {
+    REGISTRATION_LIVE: 'true', TURNSTILE_SITE_KEY: '0x-test-site', TURNSTILE_SECRET_KEY: '0x-test-secret',
+    REGISTRATION_BANK: 'BCA', REGISTRATION_BANK_ACCOUNT: '9999999999', REGISTRATION_BANK_HOLDER: 'Perusahaan Uji',
+    REGISTRATION_FEE_IDR: '1000', REGISTRATION_TENANT_FEE_IDR: '200000',
+    REGISTRATION_PAYMENT_REVIEW_SHEET: 'manual_test_sheet:PESERTA', REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET: 'manual_test_sheet:TENNANT',
+    REGISTRATION_NOTICE: 'Pemberitahuan sintetis', REGISTRATION_NOTICE_VERSION: 'test-v1',
+    REGISTRATION_KTP_DELETE_AT: new Date(Date.now() + 86_400_000).toISOString(),
+    REGISTRATION_NIK_KEY: 'test-private-fingerprint-key-long-enough',
+    GOOGLE_DRIVE_REFRESH_TOKEN: 'test-drive-refresh', GOOGLE_DRIVE_PESERTA_FOLDER_ID: 'folder_peserta', GOOGLE_DRIVE_TENANT_FOLDER_ID: 'folder_tenant',
+    REGISTRATION_MANUAL_IMPORT_KEY: 'test-manual-import-key-longer-than-32-characters',
+    GOOGLE_OAUTH_CLIENT_ID: 'test-client', GOOGLE_OAUTH_CLIENT_SECRET: 'test-secret',
+    GOOGLE_OAUTH_REFRESH_TOKEN: 'test-refresh',
+    GOOGLE_SHEETS_TARGETS: JSON.stringify([{ spreadsheetId: 'manual_test_sheet', sheet: 'TENNANT', kind: 'tenant' }]),
+  });
+  const image = { transform() { return image; }, async output() {
+    return { response: () => new Response(Buffer.from(sampleKtp, 'base64'), { headers: { 'Content-Type': 'image/png' } }) };
+  } };
+  env.REGISTRATION_IMAGES = { info: async () => ({ width: 1, height: 1 }), input: () => image };
+  const existing = await saveRegistration(env, validatePreviewRegistration(fixture('tenant', { nik: '0000000000123457' })));
+  env.sqlite.prepare("INSERT INTO registration_payments (registration_id, amount_idr, proof_key, status_token_hash) VALUES (?, 200000, 'old-proof', 'old-hash')").run(existing.registrationNumber);
+  env.sqlite.prepare("UPDATE registration_payments SET status='paid' WHERE registration_id=?").run(existing.registrationNumber);
+  env.sqlite.prepare("UPDATE registration_cards SET event_date='2026-12-20',mail_message_id='old-mail' WHERE registration_id=?").run(existing.registrationNumber);
+  const previousCard = env.sqlite.prepare('SELECT * FROM registration_cards WHERE registration_id=?').get(existing.registrationNumber);
+  const previousRegistration = env.sqlite.prepare('SELECT * FROM registrations WHERE id=?').get(existing.registrationNumber);
+  const payload = { kind:'tenant', idempotencyKey:crypto.randomUUID(), name:'Manual Uji', nik:'3201011010100001',
+    businessName:'Usaha Uji', amountIdr:200000, approved:true, paymentProof:sampleKtp, transferAt:'2026-01-01T00:00:00Z' };
+  const send = (data, key) => worker.fetch(new Request('https://mbpro-event.org/api/fespang/v1/registrations/manual-import', {
+    method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + key }, body:JSON.stringify(data),
+  }), env);
+  assert.equal((await send(payload,'wrong')).status,403);
+  assert.equal((await send({...payload,approved:false},env.REGISTRATION_MANUAL_IMPORT_KEY)).status,400);
+  const first = await send(payload,env.REGISTRATION_MANUAL_IMPORT_KEY);
+  assert.equal(first.status,201);
+  const imported = await first.json();
+  assert.equal(imported.registrationNumber,'FSP-T-00002');
+  assert.equal(imported.status,'paid');
+  assert.deepEqual(await (await send(payload,env.REGISTRATION_MANUAL_IMPORT_KEY)).json(),imported);
+  assert.equal((await send({...payload,idempotencyKey:crypto.randomUUID()},env.REGISTRATION_MANUAL_IMPORT_KEY)).status,409);
+  assert.equal((await send({...payload, nik:'', idempotencyKey:crypto.randomUUID()},env.REGISTRATION_MANUAL_IMPORT_KEY)).status,409);
+  const next = await saveRegistration(env,validatePreviewRegistration(fixture('tenant',{ nik:'0000000000123458' })));
+  assert.equal(next.registrationNumber,'FSP-T-00003');
+  const row = env.sqlite.prepare('SELECT * FROM registrations WHERE id=?').get(imported.registrationNumber);
+  assert.equal(row.email,'');
+  assert.equal(row.whatsapp,'');
+  assert.equal(env.files.has(row.document_key),false);
+  const attachments = env.sqlite.prepare('SELECT * FROM registration_drive_exports WHERE registration_id=?').all(row.id);
+  assert.equal(attachments.length,1);
+  assert.equal(attachments[0].attachment_type,'payment');
+  const card = env.sqlite.prepare('SELECT * FROM registration_cards WHERE registration_id=?').get(row.id);
+  assert.equal(card.event_date,'2026-12-27');
+  assert.equal(card.voucher_number,'FSP-V-T-00002');
+  assert.deepEqual(env.sqlite.prepare('SELECT * FROM registration_cards WHERE registration_id=?').get(existing.registrationNumber),previousCard);
+  assert.deepEqual(env.sqlite.prepare('SELECT * FROM registrations WHERE id=?').get(existing.registrationNumber),previousRegistration);
+
+  env.sqlite.prepare("UPDATE registration_drive_exports SET drive_file_id='manual_proof_id',exported_at='done' WHERE registration_id=?").run(row.id);
+  const writes = [];
+  t.mock.method(globalThis,'fetch',async request => {
+    if (request.url.startsWith('https://oauth2.googleapis.com/token')) return Response.json({access_token:'test'});
+    if (request.method === 'GET') {
+      const header = Array(17).fill('');
+      header[11]='Nomor Pendaftaran'; header[16]='Nominal Pendaftaran';
+      return Response.json({values:[header]});
+    }
+    writes.push({url:decodeURIComponent(request.url),values:(await request.json()).values[0]});
+    return new Response(null,{status:200});
+  });
+  assert.deepEqual(await exportRegistrations(env,row.id),{exported:1,failed:0});
+  const base = writes.find(write=>write.url.includes("'TENNANT'!A2:N2"));
+  assert.equal(base.values[12],'Sudah Bayar');
+  assert.equal(base.values[13],'Disetujui');
+  assert.equal(base.values[8],'https://drive.google.com/file/d/manual_proof_id/view');
 });

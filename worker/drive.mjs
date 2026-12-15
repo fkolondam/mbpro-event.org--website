@@ -156,7 +156,7 @@ export async function exportDocuments(env, registrationId = null) {
       let file;
       if (['card', 'voucher'].includes(job.attachment_type)) {
         const record = await db.prepare(`
-          SELECT c.registration_id,c.card_code,c.voucher_code,
+          SELECT c.registration_id,c.event_date,c.card_code,c.voucher_code,
             COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,
             r.full_name,r.kind,r.created_at
           FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
@@ -178,9 +178,10 @@ export async function exportDocuments(env, registrationId = null) {
         WHERE registration_id = ? AND attachment_type = ?
       `).bind(job.registration_id, job.attachment_type).run();
       exported++;
-    } catch {
+    } catch (error) {
       failed++;
-      console.warn('Registration document export pending retry');
+      const reason = ['Drive destination must be restricted to named users or groups', 'Drive destination cannot receive documents', 'Drive request failed', 'Drive upload failed', 'Source document unavailable', 'Drive file ID unavailable', 'Drive destination changed after upload was reserved'].includes(error.message) ? error.message : 'other';
+      console.warn('Registration document export pending retry', job.attachment_type, reason);
     }
   }
   return { exported, failed };

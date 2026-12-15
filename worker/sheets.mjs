@@ -40,7 +40,8 @@ export function sheetRow(registration) {
   const proof = driveLink(registration.payment_file_id);
   const photos = [driveLink(registration.ktp_file_id), driveLink(registration.other_file_id)];
   const details = JSON.parse(registration.payload_json);
-  const initialStatus = registration.has_payment ? 'Pembayaran menunggu verifikasi' : 'Menunggu pembayaran';
+  const initialStatus = details.manualImport && registration.payment_status === 'paid' ? 'Pembayaran terverifikasi'
+    : registration.has_payment ? 'Pembayaran menunggu verifikasi' : 'Menunggu pembayaran';
   const account = registration.bank_account_holder ?? details.bankAccountHolder ?? '';
   if (registration.kind === 'tenant') {
     return [timestamp, details.businessName, registration.full_name, registration.whatsapp,
@@ -112,7 +113,10 @@ async function writeCells(target, token, row, first, last, cells) {
       body: JSON.stringify({ values: [cells] }),
     },
   ));
-  if (!response.ok) throw new Error('Sheets write failed');
+  if (!response.ok) {
+    console.warn('Sheets write failed', response.status);
+    throw new Error('Sheets write failed');
+  }
 }
 
 async function saveRow(target, registration, token, row, currentCells, amountColumn) {
@@ -126,7 +130,9 @@ async function saveRow(target, registration, token, row, currentCells, amountCol
     const firstReviewColumn = tenant ? 12 : 9;
     // Sheets skips null cells, preserving any existing review or formula.
     const defaults = [firstReviewColumn, firstReviewColumn + 1].map(index =>
-      currentCells[index] == null || currentCells[index] === '' ? 'Belum dicek' : null);
+      currentCells[index] == null || currentCells[index] === ''
+        ? (JSON.parse(registration.payload_json).manualImport && registration.payment_status === 'paid'
+          ? (index === firstReviewColumn ? 'Sudah Bayar' : 'Disetujui') : 'Belum dicek') : null);
     await write(columns[0], columns[1], [...values.slice(0, -2), ...defaults]);
     if (registration.has_payment || registration.ktp_file_id || registration.other_file_id) {
       await write(columns[2], columns[3], values.slice(-2));
@@ -146,7 +152,7 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
     const destination = `${target.spreadsheetId}:${target.sheet}`;
     const { results } = await env.REGISTRATION_DB.prepare(`
       SELECT r.seq, r.id, r.created_at, r.full_name, r.email, r.whatsapp, r.status, r.kind, r.payload_json, p.registration_id IS NOT NULL AS has_payment,
-        ss.registration_id IS NOT NULL AS has_session,p.bank_account_holder,
+        ss.registration_id IS NOT NULL AS has_session,p.bank_account_holder,p.status AS payment_status,
         CASE WHEN json_extract(ss.transfer_json, '$.simulation') IS NOT 1
           THEN COALESCE(json_extract(ss.transfer_json, '$.amount'), p.amount_idr)
         END AS amount_idr,
@@ -163,6 +169,7 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
         ON r.seq = e.registration_seq AND e.destination = ?
       WHERE r.kind = ?
         AND (json_extract(r.payload_json, '$.sessionOwnerHash') IS NULL OR ss.registration_id IS NOT NULL)
+        AND (COALESCE(json_extract(r.payload_json, '$.manualImport'), 0) = 0 OR p.status = 'paid')
         AND (e.registration_seq IS NULL OR (p.registration_id IS NOT NULL AND e.payment_exported = 0)) AND (? IS NULL OR r.id = ?)
         AND (p.registration_id IS NOT NULL OR ? = 0 OR ktp.drive_file_id IS NOT NULL OR NOT EXISTS (
           SELECT 1 FROM registration_drive_exports pending_ktp
@@ -170,7 +177,10 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
             AND pending_ktp.deleted_at IS NULL
         ))
         AND (p.registration_id IS NULL OR (
-          ktp.drive_file_id IS NOT NULL AND proof.drive_file_id IS NOT NULL AND NOT EXISTS (
+          (ktp.drive_file_id IS NOT NULL OR (json_extract(r.payload_json, '$.manualImport') = 1 AND NOT EXISTS (
+            SELECT 1 FROM registration_drive_exports pending_ktp WHERE pending_ktp.registration_id=r.id
+              AND pending_ktp.attachment_type='ktp' AND pending_ktp.deleted_at IS NULL
+          ))) AND proof.drive_file_id IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM registration_drive_exports pending
             WHERE pending.registration_id = r.id AND pending.attachment_type = 'other'
               AND pending.exported_at IS NULL

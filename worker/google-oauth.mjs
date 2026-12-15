@@ -22,7 +22,13 @@ export async function googleAccessToken(env) {
     signal: globalThis.AbortSignal?.timeout?.(10000),
   });
   const response = await fetch(request);
-  if (!response.ok) throw new Error('Google OAuth refresh failed');
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    const reason = ['invalid_grant', 'invalid_client', 'unauthorized_client', 'invalid_scope', 'temporarily_unavailable'].includes(error.error)
+      ? error.error : 'unknown';
+    console.warn('Google OAuth refresh failed', response.status, reason);
+    throw new Error('Google OAuth refresh failed');
+  }
   const { access_token: token } = await response.json();
   if (typeof token !== 'string' || !token) throw new Error('Google returned no access token');
   return token;

@@ -1,6 +1,6 @@
 # Delivery roadmap — gate-driven, not calendar-driven
 
-No fixed waiting periods; agents can work in parallel once contracts are agreed. The event date is 20 December 2026, not a guaranteed delivery schedule.
+No fixed waiting periods; agents can work in parallel once contracts are agreed. The event date is 27 December 2026, not a guaranteed delivery schedule.
 
 | Gate | Scope | Acceptance / status |
 |---|---|---|
