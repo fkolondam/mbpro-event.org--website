@@ -32,6 +32,7 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0010_registration_cards.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0011_tenant_batch_vouchers.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0012_issue_tenant_batch_vouchers.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0013_rendered_card_exports.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
@@ -644,7 +645,21 @@ test('four live-mode synthetic registrations reach the expected payment states w
   await worker.scheduled({}, env);
   assert.deepEqual(env.sqlite.prepare('SELECT * FROM registration_cards ORDER BY registration_id').all(), issued);
   assert.equal(mail.length, 2);
-  assert.equal(drive.size, 12);
+  assert.equal(drive.size, 16);
+  for (const [sheet, cardColumn, voucherColumn] of [['PESERTA', 'O', 'P'], ['TENNANT', 'R', 'S']]) {
+    assert.equal(cells.get(`'${sheet}'!${cardColumn}1`), 'Rendered Kartu Pendaftaran');
+    assert.equal(cells.get(`'${sheet}'!${voucherColumn}1`), 'Rendered Voucher');
+    for (const [column, type] of [[cardColumn, 'card'], [voucherColumn, 'voucher']]) {
+      const link = cells.get(`'${sheet}'!${column}2`);
+      const fileId = link?.match(/\/d\/([^/]+)\/view$/)?.[1];
+      assert.equal(drive.get(fileId)?.appProperties.attachmentType, type);
+      assert.equal(drive.get(fileId)?.appProperties.registrationId, cells.get(`'${sheet}'!${sheet === 'PESERTA' ? 'I' : 'L'}2`));
+      assert.equal(cells.get(`'${sheet}'!${column}3`), undefined);
+    }
+  }
+  await worker.scheduled({}, env);
+  assert.equal(drive.size, 16);
+  assert.equal(mail.length, 2);
   assert.equal(watermarks, 4);
 });
 
