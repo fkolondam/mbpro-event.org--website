@@ -102,14 +102,14 @@ function attachmentCutoff(cutoff, type) {
   return cutoff === null || type === 'ktp' ? cutoff : cutoff + 23 * 86_400_000;
 }
 
-export async function exportDocuments(env, registrationId = null) {
+export async function exportDocuments(env, registrationId = null, renderedOnly = false) {
   const cutoff = documentCutoff(env);
   if (uploadWindowClosed(attachmentCutoff(cutoff, 'other'))) return { exported: 0, failed: 0 };
   const folders = driveFolders(env);
   if (!folders) return { exported: 0, failed: 0 };
   const db = env.REGISTRATION_DB;
   // Queue issued documents, including cards issued before this feature was deployed.
-  await db.prepare(`
+  if (!renderedOnly && registrationId === null) await db.prepare(`
     INSERT OR IGNORE INTO registration_drive_exports (registration_id, attachment_type, object_key)
     SELECT c.registration_id, types.type, 'fespang-2026/rendered/' || c.registration_id || '/' || types.type || '.png'
     FROM registration_cards c
@@ -126,8 +126,10 @@ export async function exportDocuments(env, registrationId = null) {
       COALESCE(e.object_key, r.document_key) AS document_key
     FROM registration_drive_exports e JOIN registrations r ON r.id = e.registration_id
     WHERE e.exported_at IS NULL AND e.deleted_at IS NULL AND (? IS NULL OR e.registration_id = ?)
-      AND (? = 1 OR e.attachment_type != 'ktp') ORDER BY r.seq LIMIT 10
-  `).bind(registrationId, registrationId, Number(!uploadWindowClosed(cutoff))).all();
+      AND (? = 1 OR e.attachment_type != 'ktp')
+      AND (e.attachment_type IN ('card', 'voucher')) = ?
+      ORDER BY r.seq,e.attachment_type LIMIT ?
+  `).bind(registrationId, registrationId, Number(!uploadWindowClosed(cutoff)), Number(renderedOnly), renderedOnly ? 1 : 10).all();
   if (!jobs.length) return { exported: 0, failed: 0 };
   const token = await googleAccessToken({ ...env, GOOGLE_OAUTH_REFRESH_TOKEN: env.GOOGLE_DRIVE_REFRESH_TOKEN });
   let exported = 0;
