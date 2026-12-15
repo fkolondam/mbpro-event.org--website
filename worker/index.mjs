@@ -5,7 +5,7 @@ import { createRegistrationSession, findRegistrationSession, publicRegistrationS
 import { paymentStatusTokenHash, syncPaymentDecisions, transferDetails } from './payments.mjs';
 import { maxEncodedRegistrationFile } from './registration-limits.mjs';
 import { registrationPath, saveRegistration, validateLiveRegistration, validatePreviewRegistration } from './registrations.mjs';
-import { exportRegistrations } from './sheets.mjs';
+import { exportRegistrations, exportRenderedCardLinks } from './sheets.mjs';
 import { documentCutoff, exportDocuments, purgeExpiredDocuments } from './drive.mjs';
 
 const previewHost = 'feature-fespang-registration-foundatio-mbpro-event-org--website.franky-11a.workers.dev';
@@ -79,6 +79,7 @@ export default {
       await exportRegistrations(env).catch(() => console.warn('Registration export pending retry'));
       await syncPaymentDecisions(env).catch(() => console.warn('Payment review sync pending retry'));
       await archiveAndSendRegistrationCards(env).catch(() => console.warn('Registration card delivery pending retry'));
+      await exportRenderedCardLinks(env).catch(() => console.warn('Rendered card links export pending retry'));
     }
     const result = await purgeExpiredDocuments(env);
     if (result.failed) console.warn('KTP retention cleanup has pending items');
