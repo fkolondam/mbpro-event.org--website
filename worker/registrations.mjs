@@ -114,16 +114,18 @@ export async function saveRegistration(env, record, ctx, voucherClaim) {
   if (!row) {
     const document = record.documentBytes
       ? await watermarkIdentityDocument(env, record.documentBytes)
-      : Uint8Array.from(atob(sampleKtp), char => char.charCodeAt(0));
+      : record.manualImport ? null : Uint8Array.from(atob(sampleKtp), char => char.charCodeAt(0));
     const other = record.otherBytes ? await normalizePaymentProof(env.REGISTRATION_IMAGES, record.otherBytes) : null;
     if (other) await env.REGISTRATION_DOCUMENTS.put(otherKey, other, {
       httpMetadata: { contentType: 'image/png' },
       customMetadata: { driveFilename: attachmentFilename(id, record.name, 'other') },
     });
-    await env.REGISTRATION_DOCUMENTS.put(documentKey, document,
-      { httpMetadata: { contentType: 'image/png' },
-        customMetadata: { driveFilename: attachmentFilename(id, record.name, 'ktp') } });
-    canCopyDocument = true;
+    if (document) {
+      await env.REGISTRATION_DOCUMENTS.put(documentKey, document,
+        { httpMetadata: { contentType: 'image/png' },
+          customMetadata: { driveFilename: attachmentFilename(id, record.name, 'ktp') } });
+      canCopyDocument = true;
+    }
     await db.prepare(`
       INSERT INTO registrations (event, kind, id, nik_fingerprint, full_name, email, whatsapp, payload_json, document_key, status)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review'
@@ -154,7 +156,7 @@ export async function saveRegistration(env, record, ctx, voucherClaim) {
       INSERT OR IGNORE INTO registration_drive_exports (registration_id) VALUES (?)
     `).bind(id).run();
   }
-  if (record.documentBytes && await env.REGISTRATION_DOCUMENTS.head(otherKey)) {
+  if ((record.documentBytes || record.manualImport) && await env.REGISTRATION_DOCUMENTS.head(otherKey)) {
     await db.prepare("INSERT OR IGNORE INTO registration_drive_exports (registration_id, attachment_type, object_key) VALUES (?, 'other', ?)")
       .bind(id, otherKey).run();
   }

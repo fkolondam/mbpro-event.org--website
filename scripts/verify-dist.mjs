@@ -17,7 +17,7 @@ for(const src of walk('src/pages/events/fespang-2026').filter(f=>f.endsWith('ind
  for(const m of html.matchAll(/(?:src|href)="(\/assets\/fespang-2026\/[^"?#]+)"/g))assert.ok(exists(path.join(root,m[1].slice(1))),m[1]);
 }
 const hero=read(path.join(root,'events/fespang-2026/index.html'));
-assert.match(hero,/Dodol Tenjo Terpanjang/);assert.match(hero,/20 Desember 2026/);assert.match(hero,/Motor Yamaha Fino/);assert.match(hero,/Sepeda Matik/);assert.doesNotMatch(hero,/Roti unyil terpanjang/i);
+assert.match(hero,/Dodol Tenjo Terpanjang/);assert.match(hero,/27 Desember 2026/);assert.match(hero,/Motor Yamaha Fino/);assert.match(hero,/Sepeda Matik/);assert.doesNotMatch(hero,/Roti unyil terpanjang/i);
 assert.ok(!exists(path.join(root,'design')),'Private design source must not be deployed');
 console.log('Built route and asset smoke checks passed.');
 

@@ -1,3 +1,4 @@
+import { importManualRegistration } from './manual-registration.mjs';
 import { batchVoucherQR, handleBatchVoucherPage, readTenantVoucherCookie, voucherScanCode } from './tenant-batch-vouchers.mjs';
 import { renderRegistrationCard } from './registration-card-art.mjs';
 import { archiveAndSendRegistrationCards } from './registration-card-delivery.mjs';
@@ -163,6 +164,28 @@ export default {
     }
     if (url.pathname.startsWith(registrationPath + '/payment-proof/')) {
       return json({ error: 'not-found' }, 404);
+    }
+    if (url.pathname === registrationPath + '/manual-import') {
+      const key = env.REGISTRATION_MANUAL_IMPORT_KEY;
+      if (request.method !== 'POST' || !env.REGISTRATION_DB || !env.REGISTRATION_DOCUMENTS ||
+          (!liveKeys(url.hostname, env) && !previewKeys(url.hostname, env)) ||
+          !key || key.length < 32 || request.headers.get('Authorization') !== 'Bearer ' + key) {
+        return json({ error: 'not-authorized' }, 403);
+      }
+      if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
+        return json({ error: 'invalid-content-type' }, 415);
+      }
+      const cutoff = documentCutoff(env);
+      if (cutoff !== null && Date.now() >= cutoff - 120_000) return json({ error: 'registration-closed' }, 409);
+      try {
+        const result = await importManualRegistration(env, await readPayload(request, 3 * maxEncodedRegistrationFile + 8192), ctx);
+        if (!result) return json({ error: 'invalid-manual-registration' }, 400);
+        if (!result.registrationNumber) return json({ error: 'duplicate-or-number-unavailable' }, 409);
+        return json(result, 201);
+      } catch {
+        console.warn('Manual registration import pending retry');
+        return json({ error: 'storage-unavailable' }, 503);
+      }
     }
     const registration = url.pathname === registrationPath;
     const driveExportRequest = url.pathname === driveExportPath;

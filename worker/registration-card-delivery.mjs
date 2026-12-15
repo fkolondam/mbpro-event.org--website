@@ -28,7 +28,7 @@ export async function archiveAndSendRegistrationCards(env) {
   const canSend = env.REGISTRATION_SEND_CARD_EMAILS === 'true'
     && Boolean(env.REGISTRATION_CARD_MAIL) && recipients.length === 2;
   const { results } = await db.prepare(`
-    SELECT c.registration_id,c.card_code,c.voucher_code,COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,
+    SELECT c.registration_id,c.event_date,c.card_code,c.voucher_code,COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,
            c.card_qr_png,c.voucher_qr_png,c.mail_message_id,r.email,r.kind,r.full_name,r.created_at
     FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
     JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
