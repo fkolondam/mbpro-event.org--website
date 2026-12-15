@@ -1,10 +1,11 @@
+import { renderRegistrationCard } from './registration-card-art.mjs';
 import { googleAccessToken } from './google-oauth.mjs';
 
 const api = 'https://www.googleapis.com/drive/v3';
 const folderMime = 'application/vnd.google-apps.folder';
 const validId = /^[\w-]{10,200}$/;
 
-const attachmentLabels = { ktp: '01-KTP', payment: '02-BUKTI-PEMBAYARAN', other: '03-DOK-LAIN' };
+const attachmentLabels = { ktp: '01-KTP', payment: '02-BUKTI-PEMBAYARAN', other: '03-DOK-LAIN', card: '04-KARTU-PENDAFTARAN', voucher: '05-VOUCHER' };
 
 export function attachmentFilename(id, name, type) {
   if (!/^FSP-[PT]-(?:\d{5}|[A-F0-9]{32})$/.test(id) || !Object.hasOwn(attachmentLabels, type)) {
@@ -107,6 +108,19 @@ export async function exportDocuments(env, registrationId = null) {
   const folders = driveFolders(env);
   if (!folders) return { exported: 0, failed: 0 };
   const db = env.REGISTRATION_DB;
+  // Queue issued documents, including cards issued before this feature was deployed.
+  await db.prepare(`
+    INSERT OR IGNORE INTO registration_drive_exports (registration_id, attachment_type, object_key)
+    SELECT c.registration_id, types.type, 'fespang-2026/rendered/' || c.registration_id || '/' || types.type || '.png'
+    FROM registration_cards c
+    JOIN registration_payments p ON p.registration_id = c.registration_id AND p.status = 'paid'
+    CROSS JOIN (SELECT 'card' AS type UNION ALL SELECT 'voucher') types
+    WHERE (? IS NULL OR c.registration_id = ?)
+      AND NOT EXISTS (
+        SELECT 1 FROM registration_drive_exports e
+        WHERE e.registration_id=c.registration_id AND e.attachment_type=types.type
+      )
+  `).bind(registrationId, registrationId).run();
   const { results: jobs } = await db.prepare(`
     SELECT e.registration_id, e.attachment_type, e.drive_file_id, e.folder_id, r.kind, r.full_name,
       COALESCE(e.object_key, r.document_key) AS document_key
@@ -139,7 +153,23 @@ export async function exportDocuments(env, registrationId = null) {
         `).bind(job.registration_id, job.attachment_type).first());
       }
       if (job.folder_id !== folderId) throw new Error('Drive destination changed after upload was reserved');
-      const file = await env.REGISTRATION_DOCUMENTS.get(job.document_key);
+      let file;
+      if (['card', 'voucher'].includes(job.attachment_type)) {
+        const record = await db.prepare(`
+          SELECT c.registration_id,c.card_code,c.voucher_code,
+            COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,
+            r.full_name,r.kind,r.created_at
+          FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
+          JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
+          LEFT JOIN tenant_batch_vouchers v ON v.registration_id=c.registration_id
+          WHERE c.registration_id=?
+        `).bind(job.registration_id).first();
+        if (!record) continue;
+        const png = await renderRegistrationCard(env, record, job.attachment_type === 'voucher');
+        file = new Blob([png], { type: 'image/png' });
+      } else {
+        file = await env.REGISTRATION_DOCUMENTS.get(job.document_key);
+      }
       if (!file) throw new Error('Source document unavailable');
       if (uploadWindowClosed(attachmentCutoff(cutoff, job.attachment_type))) continue;
       await createCopy(job, folderId, file, token);

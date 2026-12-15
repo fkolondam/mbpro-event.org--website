@@ -238,3 +238,57 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
   }
   return { exported, failed };
 }
+
+// A separate export pass updates completed rows without rewriting review cells.
+export async function exportRenderedCardLinks(env) {
+  const targets = sheetTargets(env.GOOGLE_SHEETS_TARGETS);
+  if (!targets.length) return;
+  const token = await googleAccessToken(env);
+  const db = env.REGISTRATION_DB;
+  for (const target of targets) {
+    const destination = `${target.spreadsheetId}:${target.sheet}`;
+    const { header, records } = await readRows(target, token);
+    const columnName = index => {
+      let column = '';
+      for (let number = index + 1; number > 0; number = Math.floor((number - 1) / 26)) {
+        column = String.fromCharCode(65 + (number - 1) % 26) + column;
+      }
+      return column;
+    };
+    // Reserve the fee header first so documents always follow the existing data.
+    for (const label of [amountHeader, 'Rendered Kartu Pendaftaran', 'Rendered Voucher']) {
+      if (header.some(value => String(value).trim().toLowerCase() === label.toLowerCase())) continue;
+      const index = records.reduce((width, row) => Math.max(width, row.length), Math.max(header.length, target.kind === 'tenant' ? 16 : 13));
+      const column = columnName(index);
+      await writeCells(target, token, 1, column, column, [label]);
+      header[index] = label;
+    }
+    const columns = ['Rendered Kartu Pendaftaran', 'Rendered Voucher'].map(label =>
+      columnName(header.findIndex(value => String(value).trim().toLowerCase() === label.toLowerCase())));
+    const { results } = await db.prepare(`
+      SELECT r.id, r.seq, s.sheet_row, card.drive_file_id AS card_id, voucher.drive_file_id AS voucher_id
+      FROM registrations r
+      JOIN registration_payments p ON p.registration_id=r.id AND p.status='paid'
+      JOIN registration_sheet_exports e ON e.registration_seq=r.seq AND e.destination=? AND e.cards_exported=0
+      JOIN registration_sheet_rows s ON s.registration_seq=r.seq AND s.destination=e.destination
+      JOIN registration_drive_exports card ON card.registration_id=r.id AND card.attachment_type='card'
+        AND card.exported_at IS NOT NULL AND card.deleted_at IS NULL
+      JOIN registration_drive_exports voucher ON voucher.registration_id=r.id AND voucher.attachment_type='voucher'
+        AND voucher.exported_at IS NOT NULL AND voucher.deleted_at IS NULL
+      WHERE r.kind=? ORDER BY r.seq LIMIT 20
+    `).bind(destination, target.kind).all();
+    const idIndex = target.kind === 'tenant' ? 11 : 8;
+    for (const record of results) {
+      if (records[record.sheet_row - 2]?.[idIndex] !== record.id) {
+        console.warn('Card export row identity mismatch');
+        continue;
+      }
+      for (const [index, fileId] of [record.card_id, record.voucher_id].entries()) {
+        await writeCells(target, token, record.sheet_row, columns[index], columns[index],
+          [`https://drive.google.com/file/d/${fileId}/view`]);
+      }
+      await db.prepare('UPDATE registration_sheet_exports SET cards_exported=1 WHERE registration_seq=? AND destination=?')
+        .bind(record.seq, destination).run();
+    }
+  }
+}
