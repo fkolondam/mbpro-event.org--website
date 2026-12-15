@@ -38,9 +38,9 @@ export function validateLiveRegistration(payload, noticeVersion, errors = {}) {
   const whatsapp = normalizeRegistrationWhatsApp(payload.whatsapp);
   const validText = (value, limit) => typeof value === 'string' && value.trim().length > 0 &&
     value.length <= limit && !/[\x00-\x1f\x7f]/.test(value);
-  if (!/^[1-9]\d{15}$/.test(typeof nik === 'string' ? nik : '')) errors.nik = 'invalid';
+  if (nik != null && nik !== '' && (typeof nik !== 'string' || !/^[1-9]\d{15}$/.test(nik))) errors.nik = 'invalid';
   if (!validText(name, 120)) errors.name = 'invalid';
-  if (!validRegistrationEmail(email)) errors.email = 'invalid';
+  if (email && !validRegistrationEmail(email)) errors.email = 'invalid';
   if (!validRegistrationWhatsApp(whatsapp)) errors.whatsapp = 'invalid';
   if (typeof idempotencyKey !== 'string' ||
       !/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/.test(idempotencyKey)) {
@@ -48,8 +48,8 @@ export function validateLiveRegistration(payload, noticeVersion, errors = {}) {
   }
   const documentBytes = typeof document === 'string' && document.length <= maxEncodedRegistrationFile
     ? decodePaymentProof(document) : null;
-  if (!isRegistrationImageBytes(documentBytes)) errors.document = 'invalid';
-  const details = { noticeVersion };
+  if (document && !isRegistrationImageBytes(documentBytes)) errors.document = 'invalid';
+  const details = { noticeVersion, optionalIdentityDocuments: true };
   if (kind === 'peserta') {
     if (healthy !== true) errors.healthy = 'required';
     details.healthy = true;
@@ -64,7 +64,7 @@ export function validateLiveRegistration(payload, noticeVersion, errors = {}) {
   const otherBytes = payload.otherDocument ? decodePaymentProof(payload.otherDocument) : null;
   if (payload.otherDocument && !isRegistrationImageBytes(otherBytes)) errors.otherDocument = 'invalid';
   if (Object.keys(errors).length) return null;
-  return { kind, idempotencyKey, nik, name: name.trim(), email, whatsapp, details, documentBytes, otherBytes };
+  return { kind, idempotencyKey, nik: nik || '', name: name.trim(), email, whatsapp, details, documentBytes, otherBytes, liveRegistration: true };
 }
 
 async function fingerprint(nik, secret) {
@@ -78,7 +78,7 @@ async function fingerprint(nik, secret) {
 export async function saveRegistration(env, record, ctx, voucherClaim) {
   const legacyId = `FSP-${record.kind === 'peserta' ? 'P' : 'T'}-${record.idempotencyKey.replaceAll('-', '').toUpperCase()}`;
   // This built-in key is used solely with strictly synthetic preview identifiers.
-  const hash = await fingerprint(record.nik, env.REGISTRATION_NIK_KEY ?? 'fespang-preview-only-synthetic-nik');
+  const hash = await fingerprint(record.nik || 'no-nik:' + record.idempotencyKey, env.REGISTRATION_NIK_KEY ?? 'fespang-preview-only-synthetic-nik');
   const payload = JSON.stringify(record.details);
   const db = env.REGISTRATION_DB;
   const byIdentity = () => db.prepare(`
@@ -114,7 +114,7 @@ export async function saveRegistration(env, record, ctx, voucherClaim) {
   if (!row) {
     const document = record.documentBytes
       ? await watermarkIdentityDocument(env, record.documentBytes)
-      : record.manualImport ? null : Uint8Array.from(atob(sampleKtp), char => char.charCodeAt(0));
+      : (record.manualImport || record.liveRegistration) ? null : Uint8Array.from(atob(sampleKtp), char => char.charCodeAt(0));
     const other = record.otherBytes ? await normalizePaymentProof(env.REGISTRATION_IMAGES, record.otherBytes) : null;
     if (other) await env.REGISTRATION_DOCUMENTS.put(otherKey, other, {
       httpMetadata: { contentType: 'image/png' },
@@ -156,13 +156,13 @@ export async function saveRegistration(env, record, ctx, voucherClaim) {
       INSERT OR IGNORE INTO registration_drive_exports (registration_id) VALUES (?)
     `).bind(id).run();
   }
-  if ((record.documentBytes || record.manualImport) && await env.REGISTRATION_DOCUMENTS.head(otherKey)) {
+  if ((record.otherBytes || record.manualImport || record.liveRegistration) && await env.REGISTRATION_DOCUMENTS.head(otherKey)) {
     await db.prepare("INSERT OR IGNORE INTO registration_drive_exports (registration_id, attachment_type, object_key) VALUES (?, 'other', ?)")
       .bind(id, otherKey).run();
   }
   if (ctx) {
     ctx.waitUntil((async () => {
-      if (canCopyDocument && env.GOOGLE_DRIVE_REFRESH_TOKEN) await exportDocuments(env, id);
+      if ((canCopyDocument || record.otherBytes) && env.GOOGLE_DRIVE_REFRESH_TOKEN) await exportDocuments(env, id);
       if (env.GOOGLE_SHEETS_TARGETS) await exportRegistrations(env, id);
     })().catch(() => console.warn('Registration export pending retry')));
   }

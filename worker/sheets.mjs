@@ -167,7 +167,7 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
         AND other.exported_at IS NOT NULL AND other.deleted_at IS NULL
       LEFT JOIN registration_sheet_exports e
         ON r.seq = e.registration_seq AND e.destination = ?
-      WHERE r.kind = ?
+      WHERE r.kind = ? AND r.status <> 'cancelled'
         AND (json_extract(r.payload_json, '$.sessionOwnerHash') IS NULL OR ss.registration_id IS NOT NULL)
         AND (COALESCE(json_extract(r.payload_json, '$.manualImport'), 0) = 0 OR p.status = 'paid')
         AND (e.registration_seq IS NULL OR (p.registration_id IS NOT NULL AND e.payment_exported = 0)) AND (? IS NULL OR r.id = ?)
@@ -177,7 +177,7 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
             AND pending_ktp.deleted_at IS NULL
         ))
         AND (p.registration_id IS NULL OR (
-          (ktp.drive_file_id IS NOT NULL OR (json_extract(r.payload_json, '$.manualImport') = 1 AND NOT EXISTS (
+          (ktp.drive_file_id IS NOT NULL OR ((json_extract(r.payload_json, '$.manualImport') = 1 OR json_extract(r.payload_json, '$.optionalIdentityDocuments') = 1) AND NOT EXISTS (
             SELECT 1 FROM registration_drive_exports pending_ktp WHERE pending_ktp.registration_id=r.id
               AND pending_ktp.attachment_type='ktp' AND pending_ktp.deleted_at IS NULL
           ))) AND proof.drive_file_id IS NOT NULL AND NOT EXISTS (

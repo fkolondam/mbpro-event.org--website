@@ -40,7 +40,7 @@ export async function findRegistrationSession(env, request, kind) {
       LEFT JOIN registration_payments p ON p.registration_id=r.id
       LEFT JOIN registration_cards c ON c.registration_id=r.id
       LEFT JOIN tenant_batch_vouchers v ON v.registration_id=r.id
-      WHERE s.token_hash=? AND s.expires_at>? AND r.kind=?
+      WHERE s.token_hash=? AND s.expires_at>? AND r.kind=? AND r.status <> 'cancelled'
   `).bind(hash, Math.floor(Date.now() / 1000), kind).first();
 }
 

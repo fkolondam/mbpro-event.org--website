@@ -12,7 +12,7 @@ const { kind } = Astro.props;
       <fieldset>
         <legend>{kind === 'peserta' ? 'Identitas peserta' : 'Identitas PIC tenant'}</legend>
         <div class="field-grid">
-        <label>{kind === 'tenant' ? 'Nama PIC' : 'Nama sesuai KTP'} <input name="name" maxlength="120" value={sampleNames[kind]} readonly /></label>
+        <label>{kind === 'tenant' ? 'Nama PIC' : 'Nama lengkap'} <input name="name" maxlength="120" value={sampleNames[kind]} readonly /></label>
         <label>NIK <input name="nik" inputmode="numeric" maxlength="16" pattern="0{10}[0-9]{6}" required /></label>
         <label>Email <input type="email" name="email" autocomplete="email" maxlength="254" required value={sampleIdentity.email} readonly /></label>
         <label>Nomor WhatsApp
@@ -20,9 +20,9 @@ const { kind } = Astro.props;
           <small id="whatsapp-followup">Panitia {kind === 'peserta' ? 'peserta' : 'tenant'} akan menghubungi nomor ini untuk tindak lanjut.</small>
         </label>
         </div>
-        <label>{kind === 'tenant' ? 'Foto KTP PIC' : 'Foto KTP'} <input name="document" type="file" accept="image/png" required /><small data-upload-limit hidden>JPG atau PNG, maksimal 1 MB per file.</small></label>
+        <label>{kind === 'tenant' ? 'Foto KTP PIC' : 'Foto KTP'} <input name="document" type="file" accept="image/png" required /><small data-upload-limit hidden>Opsional. JPG atau PNG, diperkecil otomatis sebelum dikirim.</small></label>
         <label data-other-document hidden>Foto Dok lain <input name="otherDocument" type="file" accept="image/jpeg,image/png" />
-          <small>Opsional. JPG atau PNG, maksimal 1 MB.</small>
+          <small>Opsional. JPG atau PNG, diperkecil otomatis sebelum dikirim.</small>
         </label>
         <button type="button" class="document-button" data-fixture>Gunakan dokumen yang disediakan</button>
       </fieldset>
@@ -93,7 +93,7 @@ const { kind } = Astro.props;
             <input name="bankAccountHolder" maxlength="120" required />
           </label>
           <label>Unggah bukti pembayaran <input name="paymentProof" type="file" accept="image/jpeg,image/png" required />
-            <small>JPG atau PNG, maksimal 1 MB.</small>
+            <small>JPG atau PNG, diperkecil otomatis sebelum dikirim.</small>
           </label>
           <button type="button" class="document-button" data-payment-fixture hidden>Gunakan bukti pembayaran contoh</button>
           <button class="action" type="submit">Kirim bukti pembayaran</button>

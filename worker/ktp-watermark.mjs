@@ -37,5 +37,24 @@ export async function watermarkIdentityDocument(env, bytes) {
   if (!png.every((byte, index) => result[index] === byte)) {
     throw new Error('Invalid watermarked identity document');
   }
+  return boundRegistrationPng(env.REGISTRATION_IMAGES, result);
+}
+
+// Bound the stored PNG as well as the browser payload, keeping the original
+// aspect ratio and watermark. A 1 MB limit remains a storage safety ceiling.
+export async function boundRegistrationPng(images, bytes) {
+  let result = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (const size of [1280, 1024, 800, 640, 480]) {
+    if (result.byteLength <= 500_000) break;
+    const output = await images.input(new Blob([result]).stream())
+      .transform({width:size,height:size,fit:'scale-down'})
+      .output({format:'image/png',anim:false,metadata:'none'});
+    const response = output.response();
+    if (!response.ok || response.headers.get('Content-Type') !== 'image/png') throw new Error('Document compression failed');
+    result = new Uint8Array(await response.arrayBuffer());
+  }
+  if (!png.every((byte,index)=>result[index]===byte) || result.byteLength > maxRegistrationFileBytes) {
+    throw new Error('Invalid compressed PNG');
+  }
   return result;
 }

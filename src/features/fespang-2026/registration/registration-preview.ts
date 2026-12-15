@@ -1,5 +1,4 @@
 import { mountRegistrationCards, type IssuedCards } from './registration-cards';
-import { maxRegistrationFileBytes } from '../../../../worker/registration-limits.mjs';
 import { sampleKtp } from '../../../../worker/registration-fixture.mjs';
 import { validRegistrationEmail, validRegistrationWhatsApp } from '../../../../worker/registration-contact.mjs';
 import { loadTurnstile } from './turnstile-preview';
@@ -15,13 +14,62 @@ function imageBase64(file: File) {
   });
 }
 
+// Resize before upload; remove only blank white margins, keeping a safety margin
+// around all visible content. Large camera originals never reach the Worker raw.
+async function compressRegistrationImage(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d', {willReadFrequently:true})!;
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const {data} = context.getImageData(0, 0, canvas.width, canvas.height);
+    let left = canvas.width, top = canvas.height, right = -1, bottom = -1;
+    for (let y=0; y<canvas.height; y++) {
+      for (let x=0; x<canvas.width; x++) {
+        const offset = (y * canvas.width + x) * 4;
+        if (data[offset] < 248 || data[offset+1] < 248 || data[offset+2] < 248) {
+          left = Math.min(left,x); right = Math.max(right,x);
+          top = Math.min(top,y); bottom = Math.max(bottom,y);
+        }
+      }
+    }
+    if (right < left || bottom < top) throw new Error('Empty document');
+    left = Math.max(0,left-20); top = Math.max(0,top-20);
+    right = Math.min(canvas.width-1,right+20); bottom = Math.min(canvas.height-1,bottom+20);
+    const cropped = document.createElement('canvas');
+    cropped.width = right-left+1; cropped.height = bottom-top+1;
+    cropped.getContext('2d')!.drawImage(canvas,left,top,cropped.width,cropped.height,0,0,cropped.width,cropped.height);
+    for (let attempt=0; attempt<10; attempt++) {
+      const quality = Math.max(0.45,0.9-attempt*0.07);
+      const blob = await new Promise<Blob | null>(resolve => cropped.toBlob(resolve,'image/jpeg',quality));
+      if (blob && blob.size <= 480_000) return new File([blob], 'dokumen.jpg', {type:'image/jpeg'});
+      if (attempt>=4) {
+        const copy = document.createElement('canvas');
+        copy.width = Math.max(1,Math.round(cropped.width*0.85));
+        copy.height = Math.max(1,Math.round(cropped.height*0.85));
+        copy.getContext('2d')!.drawImage(cropped,0,0,copy.width,copy.height);
+        cropped.width=copy.width; cropped.height=copy.height;
+        cropped.getContext('2d')!.drawImage(copy,0,0);
+      }
+    }
+    throw new Error('Unable to compress document');
+  } finally {
+    bitmap.close();
+  }
+}
+
 const fieldMessages: Record<string, string> = {
-  name: 'Isi nama sesuai KTP, maksimal 120 karakter.',
+  name: 'Isi nama lengkap, maksimal 120 karakter.',
   nik: 'Masukkan 16 digit NIK. Digit pertama tidak boleh 0.',
   email: 'Masukkan alamat email lengkap, misalnya nama@contoh.com.',
   whatsapp: 'Masukkan nomor WhatsApp 8–16 digit, misalnya 081234567890 atau +6281234567890.',
-  document: 'Unggah foto KTP JPG atau PNG yang bisa dibuka, maksimal 1 MB.',
-  otherDocument: 'Unggah dokumen lain dalam format JPG atau PNG, maksimal 1 MB.',
+  document: 'Unggah foto KTP JPG atau PNG yang bisa dibuka.',
+  otherDocument: 'Unggah dokumen lain dalam format JPG atau PNG.',
   businessName: 'Isi nama UMKM atau brand, maksimal 120 karakter.',
   region: 'Isi kota atau cabang, maksimal 100 karakter.',
   categoryChoice: 'Pilih kategori UMKM.',
@@ -31,7 +79,7 @@ const fieldMessages: Record<string, string> = {
 };
 
 async function isRegistrationImage(file: File | undefined) {
-  if (!file || file.size < 32 || file.size > maxRegistrationFileBytes) return false;
+  if (!file || file.size < 32) return false;
   const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
   return [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte) ||
     (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255);
@@ -172,8 +220,8 @@ export async function initializeRegistrationPreview() {
       event.preventDefault();
       if (paymentSubmit.disabled || !paymentForm.reportValidity()) return;
       const proof = proofInput.files?.[0];
-      if (!proof || !['image/jpeg', 'image/png'].includes(proof.type) || proof.size > maxRegistrationFileBytes) {
-        paymentMessage.textContent = 'Unggah bukti pembayaran JPG atau PNG, maksimal 1 MB.';
+      if (!proof || !['image/jpeg', 'image/png'].includes(proof.type)) {
+        paymentMessage.textContent = 'Unggah bukti pembayaran JPG atau PNG.';
         return;
       }
       paymentSubmit.disabled = true;
@@ -181,7 +229,7 @@ export async function initializeRegistrationPreview() {
       try {
         const response = await fetch(`${api}/payment?kind=${kind}`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bankAccountHolder: holder.value, paymentProof: await imageBase64(proof) }),
+          body: JSON.stringify({ bankAccountHolder: holder.value, paymentProof: await imageBase64(live ? await compressRegistrationImage(proof) : proof) }),
         });
         if (!response.ok) {
           paymentMessage.textContent = response.status === 400 ? 'Bukti pembayaran belum sesuai.'
@@ -219,6 +267,15 @@ export async function initializeRegistrationPreview() {
         field.required = true;
       });
       nik.pattern = '[1-9][0-9]{15}';
+      nik.required = false;
+      const emailField = form.querySelector<HTMLInputElement>('input[name=email]')!;
+      emailField.required = false;
+      for (const field of [nik,emailField]) {
+        const note = document.createElement('small');
+        note.textContent = 'Opsional';
+        field.closest('label')?.append(note);
+      }
+      documentInput.required = false;
       documentInput.accept = 'image/jpeg,image/png';
       form.querySelector<HTMLElement>('[data-other-document]')!.hidden = false;
       form.querySelector<HTMLElement>('[data-upload-limit]')!.hidden = false;
@@ -315,7 +372,7 @@ export async function initializeRegistrationPreview() {
       try {
         const data = new FormData(form);
         const file = documentInput.files?.[0];
-        if (live && !await isRegistrationImage(file)) {
+        if (live && file && !await isRegistrationImage(file)) {
           status.textContent = 'Periksa foto KTP.';
           showFieldError('document')?.focus();
           return;
@@ -333,11 +390,11 @@ export async function initializeRegistrationPreview() {
           showFieldError('otherDocument')?.focus();
           return;
         }
-        let document = sampleKtp;
+        let document = live ? '' : sampleKtp;
         if (live && file) {
-          document = await imageBase64(file);
+          document = await imageBase64(await compressRegistrationImage(file));
         }
-        const otherDocument = live && other ? await imageBase64(other) : null;
+        const otherDocument = live && other ? await imageBase64(await compressRegistrationImage(other)) : null;
         if (!token) {
           status.textContent = 'Verifikasi kedaluwarsa saat membaca lampiran. Tunggu verifikasi siap, lalu kirim lagi.';
           return;

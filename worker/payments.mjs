@@ -1,3 +1,4 @@
+import { boundRegistrationPng } from './ktp-watermark.mjs';
 import { googleAccessToken } from './google-oauth.mjs';
 import { sheetTargets } from './sheets.mjs';
 import { maxEncodedRegistrationFile, maxRegistrationFileBytes } from './registration-limits.mjs';
@@ -30,7 +31,7 @@ export async function normalizePaymentProof(images, bytes) {
   const response = (await images.input(blob.stream()).transform({ width: 1600, height: 1600, fit: 'scale-down' })
     .output({ format: 'image/png', anim: false })).response();
   if (!response.ok || response.headers.get('Content-Type') !== 'image/png') throw new Error('Invalid payment image');
-  return response.arrayBuffer();
+  return (await boundRegistrationPng(images, await response.arrayBuffer())).buffer;
 }
 
 export async function syncPaymentDecisions(env) {
@@ -52,7 +53,7 @@ async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn,
     JOIN registrations r ON r.id = p.registration_id
     JOIN registration_sheet_exports e ON e.registration_seq = r.seq AND e.destination = ? AND e.payment_exported = 1
     LEFT JOIN registration_sheet_rows s ON s.registration_seq = r.seq AND s.destination = e.destination
-    WHERE p.status = 'pending_payment_verification' AND r.kind = ?
+    WHERE p.status = 'pending_payment_verification' AND r.kind = ? AND r.status <> 'cancelled'
     ORDER BY p.last_checked_at, r.seq LIMIT 50
   `).bind(destination, kind).all();
   if (!jobs.length) return { paid: 0 };
@@ -80,6 +81,7 @@ async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn,
       const updated = await db.prepare(`
         UPDATE registration_payments SET status = 'paid', paid_at = CURRENT_TIMESTAMP
         WHERE registration_id = ? AND status = 'pending_payment_verification'
+          AND EXISTS (SELECT 1 FROM registrations r WHERE r.id=registration_payments.registration_id AND r.status <> 'cancelled')
       `).bind(job.registration_id).run();
       paid += updated.meta?.changes ?? updated.changes ?? 0;
     } else {

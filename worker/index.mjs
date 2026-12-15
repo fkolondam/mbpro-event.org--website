@@ -1,3 +1,4 @@
+import { deleteUnverifiedParticipant } from './registration-correction.mjs';
 import { importManualRegistration } from './manual-registration.mjs';
 import { batchVoucherQR, handleBatchVoucherPage, readTenantVoucherCookie, voucherScanCode } from './tenant-batch-vouchers.mjs';
 import { renderRegistrationCard } from './registration-card-art.mjs';
@@ -175,6 +176,19 @@ export default {
     }
     if (url.pathname.startsWith(registrationPath + '/payment-proof/')) {
       return json({ error: 'not-found' }, 404);
+    }
+    if (url.pathname === registrationPath + '/correct-participant') {
+      const key = env.REGISTRATION_MANUAL_IMPORT_KEY;
+      if (request.method !== 'POST' || url.hostname !== 'mbpro-event.org' || !env.REGISTRATION_DB || !env.REGISTRATION_DOCUMENTS ||
+          !key || key.length < 32 || request.headers.get('Authorization') !== 'Bearer ' + key) return json({error:'not-authorized'},403);
+      if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return json({error:'invalid-content-type'},415);
+      try {
+        const result = await deleteUnverifiedParticipant(env, await readPayload(request, 4096));
+        return result ? json(result) : json({error:'correction-not-eligible'},409);
+      } catch (error) {
+        console.warn('Participant correction pending retry', error.message);
+        return json({error:'correction-pending-retry'},503);
+      }
     }
     if (url.pathname === registrationPath + '/manual-import') {
       const key = env.REGISTRATION_MANUAL_IMPORT_KEY;
