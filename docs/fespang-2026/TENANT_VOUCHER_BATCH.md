@@ -38,7 +38,7 @@ bila diperlukan.
 git fetch origin feature/fespang-tenant-voucher-batch
 git switch feature/fespang-tenant-voucher-batch
 npm ci
-npx wrangler login
+npx --yes wrangler@4.171.0 login
 ```
 
 Gunakan hostname preview yang tercantum pada PR. Buat contoh tiga PNG

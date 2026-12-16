@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 EXPECTED = [f"FSP-V-T-A{i:04d}" for i in range(1, 10000)]
 TOKEN = re.compile(r"FSP26-A-[a-f0-9]{32}")
+WRANGLER = "wrangler@4.171.0"
 
 
 def inventory_from_d1(database):
@@ -27,7 +28,7 @@ def inventory_from_d1(database):
             f"ORDER BY voucher_number LIMIT 500 OFFSET {offset}"
         )
         result = subprocess.run(
-            runner + ["wrangler", "d1", "execute", database, "--remote", "--json", f"--command={sql}"],
+            runner + ["--yes", WRANGLER, "d1", "execute", database, "--remote", "--json", f"--command={sql}"],
             cwd=ROOT, check=True, capture_output=True, text=True, encoding="utf-8",
         )
         for statement in json.loads(result.stdout):
