@@ -1,0 +1,64 @@
+---
+interface Props { kind: 'peserta' | 'tenant'; }
+const { kind } = Astro.props;
+const tenant = kind === 'tenant';
+const benefits = tenant ? [
+  { icon: 'id', label: 'ID Card Peserta' },
+  { icon: 'ticket', label: 'Voucher Undian' },
+  { icon: 'stall', label: 'Space Lapak', detail: '2 × 2 m' },
+  { icon: 'bolt', label: 'Fasilitas Listrik', detail: 'Maks. 2 ampere per booth' },
+] : [
+  { icon: 'certificate', label: 'Sertifikat' },
+  { icon: 'shirt', label: 'Kaos Peserta' },
+  { icon: 'bag', label: 'Goodie Bag' },
+  { icon: 'ticket', label: 'Kupon Undian' },
+];
+const icons = {
+  id: 'M8 5h16v4H8z M4 8h24v18H4z M11 14a2 2 0 1 0 0 .1 M7 22c0-4 8-4 8 0 M19 15h5m-5 5h5',
+  certificate: 'M20 25H4V5h24v11 M8 10h15M8 15h10M8 20h7 M23 18a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M20 25v5l3-2 3 2v-5',
+  shirt: 'M11 5 4 9l3 7 4-2v13h10V14l4 2 3-7-7-4c0 5-10 5-10 0z',
+  bag: 'M6 11h20l2 16H4z M11 14V9a5 5 0 0 1 10 0v5',
+  ticket: 'M3 10h26v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4z M21 10v2m0 3v2m0 3v2 M8 16h9',
+  stall: 'M2 13 16 4l14 9H2z M5 13v14h22V13 M11 13l5-9 5 9 M5 21h22',
+  bolt: 'M18 3 6 18h9l-1 11 12-15h-9z',
+  gift: 'M4 13h24v5H4z M6 18v10h20V18 M16 13v15 M16 13c-12 0-9-11-4-7 3 2 4 7 4 7z M16 13c12 0 9-11 4-7-3 2-4 7-4 7z',
+};
+const prizes = ['3 tiket umroh', 'Sepeda listrik', 'Handphone', 'Tablet', 'Hadiah menarik lainnya'];
+---
+<section class:list={['benefits', { tenant }]} aria-labelledby="registration-benefits-title">
+  <h2 id="registration-benefits-title">Paket pendaftaran <span>{tenant ? 'Tenant UMKM' : 'Peserta'}</span></h2>
+  <ul class="facilities">
+    {benefits.map(({ icon, label, detail }) => (
+      <li>
+        <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={icons[icon as keyof typeof icons]} /></svg>
+        <div><strong>{label}</strong>{detail && <small>{detail}</small>}</div>
+      </li>
+    ))}
+  </ul>
+  <div class="doorprize">
+    <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d={icons.gift} /></svg>
+    <div><h3>Kesempatan doorprize</h3><ul>{prizes.map(prize => <li>{prize}</li>)}</ul></div>
+  </div>
+</section>
+<style>
+  .benefits { --ink:#164a79; --wash:#f1f7fc; --rule:#b6cee1; margin-block:1.25rem 1.5rem; color:var(--ink); background:var(--wash); border:1px solid var(--rule); border-radius:12px; overflow:hidden; }
+  .benefits.tenant { --ink:#18533a; --wash:#f2f6ec; --rule:#b8ceb9; }
+  .benefits h2 { margin:0; padding:.65rem 1rem; background:var(--ink); color:#fff; font-size:clamp(1.15rem,2.3vw,1.5rem); line-height:1.25; }
+  .benefits h2 span { color:#ffe4a1; white-space:nowrap; }
+  ul.facilities { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); list-style:none; margin:0; padding:.8rem .3rem; }
+  .facilities li { display:flex; align-items:center; gap:.6rem; padding:.5rem .75rem; line-height:1.25; }
+  .facilities li + li { border-inline-start:1px solid var(--rule); }
+  svg { width:2rem; height:2rem; flex:none; }
+  .facilities small { display:block; margin-top:.18rem; color:#38453d; font-size:.8rem; }
+  .doorprize { display:flex; align-items:center; gap:.75rem; background:#fff5db; color:#693b20; padding:.65rem 1rem; border-top:1px solid #e9d4a4; }
+  .benefits .doorprize h3 { font-size:1rem; color:inherit; margin:0 0 .15rem; line-height:1.25; }
+  .doorprize ul { list-style:none; display:flex; flex-wrap:wrap; gap:.15rem .65rem; padding:0; margin:0; font-size:.9rem; line-height:1.3; }
+  .doorprize li + li::before { content:'•'; color:#946321; margin-inline-end:.65rem; }
+  @media(max-width:700px) {
+    ul.facilities { grid-template-columns:repeat(2,minmax(0,1fr)); padding:.25rem .4rem; }
+    .facilities li { min-height:3.2rem; padding:.45rem .55rem; font-size:.91rem; }
+    .facilities li:nth-child(odd) { border-inline-start:0; }
+    .facilities li:nth-child(n+3) { border-top:1px solid var(--rule); }
+    .doorprize { align-items:flex-start; }
+  }
+</style>
