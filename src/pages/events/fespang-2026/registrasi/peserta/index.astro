@@ -1,11 +1,13 @@
 ---
 import Subpage from "../../../../../features/fespang-2026/components/Subpage.astro";
+import RegistrationBenefits from "../../../../../features/fespang-2026/registration/RegistrationBenefits.astro";
 import RegistrationPreview from "../../../../../features/fespang-2026/registration/RegistrationPreview.astro";
 import { url } from "../../../../../features/fespang-2026/event";
 
 ---
 <Subpage title="Registrasi Peserta" description="Status registrasi peserta FESPANG." privatePage>
   <section class="prose">
+    <RegistrationBenefits kind="peserta" />
     <p class="status-notice" data-registration-availability role="status">Memuat formulir pendaftaran…</p>
     <noscript><p>Aktifkan JavaScript untuk membuka formulir pendaftaran.</p></noscript>
     <RegistrationPreview kind="peserta" />
