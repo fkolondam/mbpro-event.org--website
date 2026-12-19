@@ -1,0 +1,16 @@
+{
+  "name": "fespang-notification-lark",
+  "main": "worker/lark-poc/index.mjs",
+  "compatibility_date": "2026-12-19",
+  "workers_dev": true,
+  "observability": {
+    "enabled": false
+  },
+  "d1_databases": [
+    {
+      "binding": "LARK_POC_DB",
+      "database_name": "fespang-notification-lark-poc",
+      "database_id": "d15c6a63-6d12-4070-97c4-3fc1642414c9"
+    }
+  ]
+}
