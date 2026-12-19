@@ -6,7 +6,7 @@ const label='Terverifikasi';
 const norm=x=>String(x??'').trim().toLowerCase();
 const quote=x=>"'"+x.replace(/'/g,"''")+"'";
 export function referenceHasFinalStatus(grid){
- return grid.slice(1).some(r=>norm(r[6])===norm(label)|| /^terverifikasi\s*[:–—-]/i.test(String(r[6]??'').trim()) || (norm(grid[0]?.[6])==='catatan status akhir' && norm(r[5])===norm(label) && String(r[6]??'').trim().length>0));
+ return grid.slice(1).some(r=>norm(r[6])===norm(label)|| (norm(grid[0]?.[6])==='catatan status akhir' && /^terverifikasi\s*=\s*finance:\s*sudah bayar\s*\+\s*admin:\s*disetujui\.?$/i.test(String(r[6]??'').trim())) || (norm(grid[0]?.[6])==='catatan status akhir' && norm(r[5])===norm(label) && String(r[6]??'').trim().length>0));
 }
 export function planFinalStatus(grid,mapping,kind){
  const tenant=kind==='tenant', [proof,initial,id,decision,admin]=tenant?[8,9,11,12,13]:[6,7,8,9,10];
