@@ -43,7 +43,8 @@ export async function replaceLarkDraft(env,request,authorize,fetcher=fetch){
  const before=await fetcher(url+'?format=metadata',{headers,redirect:'manual'});const b=await before.json();
  if(!before.ok||b?.code!==0||b?.data?.draft?.id!==draftId)throw Error('draft-not-confirmed-unsent');
  const response=await fetcher(url,{method:'PUT',headers,body:JSON.stringify({raw}),redirect:'manual'});
- const j=await response.json();if(!response.ok||j?.code!==0||j?.data?.draft?.id!==draftId)throw Error('replacement-needs-review');
+ const j=await response.json();if(!response.ok||j?.code!==0)throw Error('replacement-needs-review');
+ const after=await fetcher(url,{headers});const confirmed=await after.json();if(!after.ok||confirmed?.code!==0||confirmed?.data?.draft?.id!==draftId)throw Error('replacement-needs-review');
  return {draftId};
 }
 
