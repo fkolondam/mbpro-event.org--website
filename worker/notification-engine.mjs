@@ -30,6 +30,7 @@ export async function discoverNotifications(env) {
       LEFT JOIN registration_cards c ON c.registration_id=r.id
       WHERE r.event='fespang-2026' AND unixepoch(r.created_at)>=? AND r.status NOT IN ('rejected','cancelled')
       AND COALESCE(json_extract(s.transfer_json,'$.simulation'),0)=0
+      AND NOT EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=r.id)
       AND r.email IS NOT NULL AND trim(r.email)<>''
       AND (${predicate}) AND NOT EXISTS (
         SELECT 1 FROM registration_notification_outbox o WHERE o.registration_seq=r.seq AND o.notification_type=?
@@ -41,6 +42,7 @@ async function load(db,id){
   return db.prepare(`
     SELECT o.*,r.full_name,r.email,r.kind,r.created_at,r.status AS registration_status,
       s.transfer_json,p.status AS payment_status,p.registration_id AS proof_id,
+      EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=r.id) AS payment_hold,
       p.amount_idr,p.proof_submitted_at,p.paid_at,c.event_date,c.card_code,c.voucher_code,
       COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,
       EXISTS(SELECT 1 FROM registration_date_reissues d WHERE d.registration_id=r.id) AS date_reissued,
@@ -55,6 +57,7 @@ async function load(db,id){
 }
 export function eligibility(row){
   if(!row||['rejected','cancelled'].includes(row.registration_status))return 'cancel';
+  if(row.payment_hold)return 'wait';
   if(['N01','N02'].includes(row.notification_type)){
     if(!row.transfer_json||row.payment_status==='paid'||(row.notification_type==='N02'&&row.proof_id))return 'cancel';
     if(row.notification_type==='N02'&&row.n01_state!=='draft_ready')return 'wait';
@@ -97,25 +100,27 @@ export async function processNotification(env,id,render){
     if(eligibility(fresh)!=='ready'||relevant.some(k=>fresh[k]!==row[k]))return await finish(db,id,attempt,state,'cancelled','changed-during-preparation');
     const reserve=await db.prepare(`INSERT INTO registration_notification_budget(utc_day,reserved) VALUES(date('now'),1)
       ON CONFLICT(utc_day) DO UPDATE SET reserved=reserved+1 WHERE reserved<?`).bind(cap).run();
-    if(!changed(reserve))return await finish(db,id,attempt,state,'pending','budget',900);
+    if(!changed(reserve))return await finish(db,id,attempt,state,'pending',row.reason==='invalid-proof-replace'?row.reason:'budget',900);
     const dispatch=await db.prepare(`UPDATE registration_notification_outbox SET state='dispatching'
       WHERE job_id=? AND attempts=? AND state='preparing' AND lease_until>unixepoch()`).bind(id,attempt).run();
     if(!changed(dispatch))return;
     state='dispatching';
     // Only create a draft. Never call the mail send API. Ambiguous writes require review.
-    const response=await env.LARK_DRAFTS.createDraft({jobId:id,type:row.notification_type,mail});
+    const response=row.reason==='invalid-proof-replace'&&row.draft_id
+      ?await env.LARK_DRAFTS.replaceDraft({jobId:id,type:row.notification_type,mail,draftId:row.draft_id})
+      :await env.LARK_DRAFTS.createDraft({jobId:id,type:row.notification_type,mail});
     if(!response?.draftId||typeof response.draftId!=='string')throw Error('unacknowledged draft');
     await finish(db,id,attempt,state,'draft_ready',row.notification_type==='N01'&&row.proof_id?'proof-received':null,0,response.draftId);
   }catch{
     await finish(db,id,attempt,state,state==='dispatching'?'review':attempt>=5?'failed':'pending',
-      state==='dispatching'?'ambiguous-provider-operation':'preparation-failed',Math.min(3600,60*2**Math.min(attempt,6)));
+      state==='dispatching'?'ambiguous-provider-operation':(await load(db,id))?.reason==='invalid-proof-replace'?'invalid-proof-replace':'preparation-failed',Math.min(3600,60*2**Math.min(attempt,6)));
   }
 }
 export async function runNotificationDrafts(env,render){
   if(!draftMode(env))return;
   const db=env.REGISTRATION_DB;
   await db.prepare("UPDATE registration_notification_outbox SET state='review',reason='ambiguous-provider-operation' WHERE state='dispatching' AND lease_until<=unixepoch()").run();
-  await db.prepare("UPDATE registration_notification_outbox SET state='pending',reason='preparation-lease-expired' WHERE state='preparing' AND lease_until<=unixepoch()").run();
+  await db.prepare("UPDATE registration_notification_outbox SET state='pending',reason=CASE WHEN reason='invalid-proof-replace' THEN reason ELSE 'preparation-lease-expired' END WHERE state='preparing' AND lease_until<=unixepoch()").run();
   // Keep the existing draft for humans to inspect; do not delete or send it.
   await db.prepare(`UPDATE registration_notification_outbox SET state='review',reason='payment-proof-now-present'
     WHERE state='draft_ready' AND notification_type IN ('N01','N02') AND EXISTS
@@ -123,6 +128,8 @@ export async function runNotificationDrafts(env,render){
   await discoverNotifications(env);
   const {results}=await db.prepare(`SELECT job_id FROM registration_notification_outbox
     WHERE state='pending' AND due_at<=unixepoch()
+    AND NOT EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=registration_notification_outbox.registration_id)
     ORDER BY due_at,CASE notification_type WHEN 'N03' THEN 0 WHEN 'N04' THEN 1 WHEN 'N01' THEN 2 ELSE 3 END,job_id LIMIT 4`).all();
   for(const {job_id} of results)await processNotification(env,job_id,render);
 }
+

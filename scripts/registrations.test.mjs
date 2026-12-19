@@ -37,6 +37,7 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0015_registration_notifications.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0016_registration_recovery_sessions.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0017_reissue_event_date.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0018_payment_proof_audit_email_status.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,

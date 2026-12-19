@@ -1,3 +1,5 @@
+import { reconcileEmailSent } from './email-sent-reconciliation.mjs';
+import { resetRejectedProofSheets, syncEmailStatusSheets } from './email-sheet-status.mjs';
 import { runNotificationDrafts } from './notification-engine.mjs';
 import { recoveryEndpoint } from './registration-recovery.mjs';
 import { deleteUnverifiedParticipant } from './registration-correction.mjs';
@@ -10,7 +12,7 @@ import { paymentStatusTokenHash, syncPaymentDecisions, transferDetails } from '.
 import { maxEncodedRegistrationFile } from './registration-limits.mjs';
 import { registrationPath, saveRegistration, validateLiveRegistration, validatePreviewRegistration } from './registrations.mjs';
 import { exportRegistrations, exportRenderedCardLinks } from './sheets.mjs';
-import { documentCutoff, exportDocuments, purgeExpiredDocuments } from './drive.mjs';
+import { documentCutoff, exportDocuments, purgeExpiredDocuments, purgeRejectedProofs } from './drive.mjs';
 
 const previewHost = 'feature-fespang-registration-foundatio-mbpro-event-org--website.franky-11a.workers.dev';
 const configPath = '/api/fespang/v1/registration-preview/config';
@@ -86,9 +88,12 @@ export default {
     }
     if (controller.cron === '1-59/5 * * * *') {
       if (live) {
+        await resetRejectedProofSheets(env).catch(() => console.warn('Rejected proof sheet reset pending'));
         await exportRegistrations(env).catch(() => console.warn('Registration export pending retry'));
         await syncPaymentDecisions(env).catch(() => console.warn('Payment review sync pending retry'));
         await exportRenderedCardLinks(env).catch(() => console.warn('Rendered card links export pending retry'));
+        await reconcileEmailSent(env).catch(() => console.warn('Sent email reconciliation pending'));
+        await syncEmailStatusSheets(env).catch(() => console.warn('Email status sheet sync pending'));
       }
       return;
     }
@@ -98,6 +103,7 @@ export default {
     }
     if (live) await exportDocuments(env).catch(() => console.warn('Drive attachment export pending retry'));
     const result = await purgeExpiredDocuments(env);
+    if(live)await purgeRejectedProofs(env).catch(() => console.warn("Rejected proof cleanup pending"));
     if (result.failed) console.warn('KTP retention cleanup has pending items');
   },
 
@@ -341,3 +347,4 @@ export default {
     }
   },
 };
+
