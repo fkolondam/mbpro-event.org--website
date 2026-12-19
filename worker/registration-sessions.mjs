@@ -40,7 +40,7 @@ export async function findRegistrationSession(env, request, kind) {
       FROM registration_sessions s JOIN registrations r ON r.id=s.registration_id
       LEFT JOIN registration_payments p ON p.registration_id=r.id
       LEFT JOIN registration_cards c ON c.registration_id=r.id
-    LEFT JOIN tenant_batch_vouchers v ON v.registration_id=r.id
+    LEFT JOIN registration_batch_vouchers v ON v.registration_id=r.id
       WHERE s.token_hash=? AND s.expires_at>? AND r.kind=? AND r.status NOT IN ('rejected','cancelled')
   `).bind(hash, now, kind).first();
   if (original || env.REGISTRATION_RECOVERY_ENABLED !== 'true') return original;
@@ -55,7 +55,7 @@ export async function findRegistrationSession(env, request, kind) {
       AND t.registration_id=r.id AND t.registration_seq=r.seq
     LEFT JOIN registration_payments p ON p.registration_id=r.id
     LEFT JOIN registration_cards c ON c.registration_id=r.id
-    LEFT JOIN tenant_batch_vouchers v ON v.registration_id=r.id
+    LEFT JOIN registration_batch_vouchers v ON v.registration_id=r.id
     WHERE rs.token_hash=? AND rs.expires_at>? AND r.kind=?
       AND t.revoked_at IS NULL AND t.expires_at>?
       AND r.status NOT IN ('rejected','cancelled')
@@ -127,7 +127,7 @@ export async function saveSessionProof(env, row, payload, ctx) {
   }
   const saved = await env.REGISTRATION_DB.prepare(`
     SELECT p.status,c.event_date,c.card_code,c.voucher_code,COALESCE(v.voucher_number,c.voucher_number) AS voucher_number FROM registration_payments p
-    LEFT JOIN registration_cards c USING (registration_id) LEFT JOIN tenant_batch_vouchers v ON v.registration_id=p.registration_id WHERE p.registration_id=?
+    LEFT JOIN registration_cards c USING (registration_id) LEFT JOIN registration_batch_vouchers v ON v.registration_id=p.registration_id WHERE p.registration_id=?
   `).bind(row.id).first();
   if (!saved) throw new Error('Payment proof was not saved');
   ctx?.waitUntil((async () => {
@@ -136,3 +136,4 @@ export async function saveSessionProof(env, row, payload, ctx) {
   })().catch(() => console.warn('Payment proof export pending retry')));
   return publicRegistrationSession({ ...row, payment_status: saved.status, event_date:saved.event_date, card_code: saved.card_code, voucher_code: saved.voucher_code, voucher_number: saved.voucher_number });
 }
+

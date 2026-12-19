@@ -67,7 +67,7 @@ async function load(db,id){
     LEFT JOIN registration_sessions s ON s.registration_id=r.id
     LEFT JOIN registration_payments p ON p.registration_id=r.id
     LEFT JOIN registration_cards c ON c.registration_id=r.id
-    LEFT JOIN tenant_batch_vouchers v ON v.registration_id=r.id WHERE o.job_id=?
+    LEFT JOIN registration_batch_vouchers v ON v.registration_id=r.id WHERE o.job_id=?
   `).bind(id).first();
 }
 export function eligibility(row){
@@ -206,3 +206,4 @@ export async function runAutomaticEmailSend(env){
   return;
  }
 }
+
