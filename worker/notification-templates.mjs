@@ -44,7 +44,7 @@ function renderHtml(type,row,{resumeUrl,logoUrl,transfer}) {
   const amount = value => 'Rp' + Number(value).toLocaleString('id-ID');
   let content = para('Halo, ' + row.full_name + ',');
   if (type === 'N01' || type === 'N02') {
-    content += para(type === 'N01' ? 'Pendaftaran Anda pada Festival Pangan Lokal Bogor 2026 telah berhasil tercatat.' : 'Pendaftaran Anda telah tercatat, namun hingga saat ini kami belum menerima bukti pembayaran.');
+    content += para(type === 'N01' ? 'Pendaftaran Anda pada Festival Pangan Indonesia 2026 telah berhasil tercatat.' : 'Pendaftaran Anda telah tercatat, namun hingga saat ini kami belum menerima bukti pembayaran.');
     content += infoTable([['Nomor pendaftaran',number,true],['Status','Bukti pembayaran belum diterima']]);
     content += sectionTitle('Instruksi pembayaran') + para('Silakan melakukan pembayaran sesuai instruksi berikut:') +
       infoTable([['Bank',transfer.bank],['Nomor rekening',transfer.account],['Atas nama',transfer.holder],['Nominal',amount(transfer.amount),true]]);
@@ -55,7 +55,7 @@ function renderHtml(type,row,{resumeUrl,logoUrl,transfer}) {
       '<p style="margin:0 0 8px;font-size:12px;line-height:1.6;color:#535d57;word-break:break-all;overflow-wrap:anywhere"><a style="color:#174934;text-decoration:underline" href="' + escapeHtml(resumeUrl) + '">' + escapeHtml(resumeUrl) + '</a></p>' +
       '<p style="margin:0;font-size:12px;line-height:1.6;color:#535d57">Link bersifat pribadi. Mohon tidak membagikannya kepada orang lain.</p>';
   } else if (type === 'N03') {
-    content += para('Pembayaran pendaftaran Festival Pangan Lokal Bogor 2026 Anda telah berhasil diverifikasi.') +
+    content += para('Pembayaran pendaftaran Festival Pangan Indonesia 2026 Anda telah berhasil diverifikasi.') +
       infoTable([['Nomor pendaftaran',number,true],['Status pembayaran','Lunas',true],['Nominal pembayaran',amount(row.amount_idr),true]]) +
       sectionTitle('Rincian verifikasi') +
       infoTable([['Waktu submit bukti transfer',formatWib(row.proof_submitted_at)],['Waktu pembayaran diverifikasi',formatWib(row.paid_at)]]) +
@@ -72,7 +72,7 @@ function renderHtml(type,row,{resumeUrl,logoUrl,transfer}) {
     '<body style="margin:0;padding:0;background-color:#ffffff;color:#252b28;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65">' +
     '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;background-color:#ffffff"><tr><td align="center" style="padding:24px 16px">' +
     '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:560px;margin:0 auto;text-align:left"><tr><td style="border-bottom:2px solid #174934;padding:0 0 18px">' +
-    '<p style="margin:0 0 8px;font-size:12px;line-height:1.5;letter-spacing:.6px;color:#535d57;font-weight:700">FESTIVAL PANGAN LOKAL BOGOR 2026</p>' +
+    '<p style="margin:0 0 8px;font-size:12px;line-height:1.5;letter-spacing:.6px;color:#535d57;font-weight:700">FESTIVAL PANGAN INDONESIA 2026</p>' +
     '<h1 style="margin:0;font-size:27px;line-height:1.2;color:#174934;font-family:Arial,Helvetica,sans-serif;font-weight:700">' + escapeHtml(titles[type]) + '</h1>' +
     '</td></tr><tr><td style="padding:24px 0 22px">' + content + '</td></tr>' +
     '<tr><td style="padding:20px 0 0;border-top:1px solid #d7ded9"><p style="margin:0 0 4px;font-size:14px;color:#535d57">Terima kasih,</p>' +
@@ -89,11 +89,11 @@ export function notificationTemplate(type, row, { resumeUrl, logoUrl } = {}) {
     if (!resumeUrl || !/^https:\/\/mbpro-event\.org\/api\/fespang\/v1\/registrations\/resume#/.test(resumeUrl)) throw new Error('Missing safe recovery URL');
     transfer = JSON.parse(row.transfer_json);
     if (transfer.simulation || !Number.isSafeInteger(transfer.amount) || transfer.amount <= 0 || !transfer.bank || !transfer.account || !transfer.holder) throw new Error('Invalid transfer snapshot');
-    lines.push(type === 'N01' ? 'Pendaftaran Anda pada Festival Pangan Lokal Bogor 2026 telah berhasil tercatat.' : 'Pendaftaran Anda telah tercatat, namun hingga saat ini kami belum menerima bukti pembayaran.', '', number, 'Silakan melakukan pembayaran sesuai instruksi berikut:', 'Bank: ' + transfer.bank, 'Nomor rekening: ' + transfer.account, 'Atas nama: ' + transfer.holder, 'Nominal: Rp' + transfer.amount.toLocaleString('id-ID'), '');
+    lines.push(type === 'N01' ? 'Pendaftaran Anda pada Festival Pangan Indonesia 2026 telah berhasil tercatat.' : 'Pendaftaran Anda telah tercatat, namun hingga saat ini kami belum menerima bukti pembayaran.', '', number, 'Silakan melakukan pembayaran sesuai instruksi berikut:', 'Bank: ' + transfer.bank, 'Nomor rekening: ' + transfer.account, 'Atas nama: ' + transfer.holder, 'Nominal: Rp' + transfer.amount.toLocaleString('id-ID'), '');
     if (type === 'N02') lines.push('Apabila sudah melakukan pembayaran, Anda tidak perlu melakukan pembayaran kembali.', '');
     lines.push('Silakan unggah bukti transfer melalui halaman registrasi Anda, atau klik link berikut :', resumeUrl, '', 'Link bersifat pribadi. Mohon tidak membagikannya kepada orang lain.');
   } else if (type === 'N03') {
-    lines.push('Pembayaran pendaftaran Festival Pangan Lokal Bogor 2026 Anda telah berhasil diverifikasi.', '', number, 'Status pembayaran: Lunas', 'Nominal pembayaran: Rp' + Number(row.amount_idr).toLocaleString('id-ID'), 'Waktu submit bukti transfer: ' + formatWib(row.proof_submitted_at), 'Waktu pembayaran diverifikasi: ' + formatWib(row.paid_at), '', 'Kartu pendaftaran dan voucher undian Anda akan dikirim melalui email berikutnya.');
+    lines.push('Pembayaran pendaftaran Festival Pangan Indonesia 2026 Anda telah berhasil diverifikasi.', '', number, 'Status pembayaran: Lunas', 'Nominal pembayaran: Rp' + Number(row.amount_idr).toLocaleString('id-ID'), 'Waktu submit bukti transfer: ' + formatWib(row.proof_submitted_at), 'Waktu pembayaran diverifikasi: ' + formatWib(row.paid_at), '', 'Kartu pendaftaran dan voucher undian Anda akan dikirim melalui email berikutnya.');
   } else {
     if (!row.voucher_number) throw new Error('Missing voucher');
     lines.push('Kartu pendaftaran dan voucher undian FESPANG 2026 Anda telah tersedia.', '', number, 'Nomor voucher: ' + row.voucher_number, '', 'Kedua dokumen terlampir pada email ini dan dapat diunduh melalui halaman registrasi Anda.', 'Simpan kartu dan voucher untuk digunakan sesuai petunjuk panitia pada hari pelaksanaan kegiatan.');
