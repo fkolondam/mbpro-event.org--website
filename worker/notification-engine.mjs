@@ -43,6 +43,7 @@ async function load(db,id){
       s.transfer_json,p.status AS payment_status,p.registration_id AS proof_id,
       p.amount_idr,p.proof_submitted_at,p.paid_at,c.event_date,c.card_code,c.voucher_code,
       COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,
+      EXISTS(SELECT 1 FROM registration_date_reissues d WHERE d.registration_id=r.id) AS date_reissued,
       (SELECT state FROM registration_notification_outbox n WHERE n.registration_seq=o.registration_seq AND n.notification_type='N01') AS n01_state,
       (SELECT state FROM registration_notification_outbox n WHERE n.registration_seq=o.registration_seq AND n.notification_type='N03') AS n03_state
     FROM registration_notification_outbox o JOIN registrations r ON r.id=o.registration_id AND r.seq=o.registration_seq
@@ -63,7 +64,7 @@ export function eligibility(row){
   if(row.notification_type==='N04'&&(!row.card_code||!row.voucher_code||!row.voucher_number||row.event_date!=='2026-12-27'||row.n03_state!=='draft_ready'))return 'wait';
   return 'ready';
 }
-const relevant=['email','full_name','registration_status','proof_id','payment_status','transfer_json','amount_idr','proof_submitted_at','paid_at','event_date','card_code','voucher_code','voucher_number','n01_state','n03_state'];
+const relevant=['email','full_name','registration_status','proof_id','payment_status','transfer_json','amount_idr','proof_submitted_at','paid_at','event_date','card_code','voucher_code','voucher_number','date_reissued','n01_state','n03_state'];
 async function finish(db,id,attempt,from,state,reason,delay=0,draftId=null){
   await db.prepare(`UPDATE registration_notification_outbox
     SET state=?,reason=?,due_at=unixepoch()+?,lease_until=0,draft_id=COALESCE(?,draft_id),

@@ -75,6 +75,7 @@ function renderHtml(type,row,{resumeUrl,logoUrl,transfer}) {
       infoRows([['Kartu pendaftaran','Kartu-' + number + '.png'],['Voucher undian','Voucher-' + row.voucher_number + '.png']]) +
       gap() + para('Kedua dokumen terlampir pada email ini dan dapat diunduh melalui halaman registrasi Anda.') +
       gap() + para('Simpan kartu dan voucher untuk digunakan sesuai petunjuk panitia pada hari pelaksanaan kegiatan.');
+    if (row.date_reissued) content += gap() + para('Dokumen ini menggantikan kartu dan voucher bertanggal 20 Desember 2026. Mohon gunakan dokumen terbaru untuk kegiatan tanggal 27 Desember 2026.');
   }
   return '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
     '<body style="margin:0;padding:0;background-color:#ffffff;color:#252b28;font-family:Roboto,Inter,Arial,Helvetica,sans-serif;font-size:15px;line-height:25px;font-weight:400;text-align:left">' +
@@ -106,6 +107,7 @@ export function notificationTemplate(type, row, { resumeUrl, logoUrl } = {}) {
     if (!row.voucher_number) throw new Error('Missing voucher');
     lines.push('Kartu pendaftaran dan voucher undian FESPANG 2026 Anda telah tersedia.', '', number, 'Nomor voucher: ' + row.voucher_number, 'Tanggal kegiatan: 27 Desember 2026', '', 'Kedua dokumen terlampir pada email ini dan dapat diunduh melalui halaman registrasi Anda.', 'Simpan kartu dan voucher untuk digunakan sesuai petunjuk panitia pada hari pelaksanaan kegiatan.');
   }
+  if (type === 'N04' && row.date_reissued) lines.push('', 'Dokumen ini menggantikan kartu dan voucher bertanggal 20 Desember 2026. Mohon gunakan dokumen terbaru untuk kegiatan tanggal 27 Desember 2026.');
   lines.push('', 'Terima kasih,', 'PANITIA FESPANG 2026');
   const html = renderHtml(type,row,{resumeUrl,logoUrl,transfer});
   return { from: { email:'info-fespang@mbpro-event.org', name:'Informasi FESPANG' }, to: row.email, subject: subjects[type] + ' — ' + row.registration_id, text: lines.join('\n'), html };
