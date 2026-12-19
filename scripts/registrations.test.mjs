@@ -499,7 +499,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
   const wrongLane=new URL(participantGrant);wrongLane.pathname='/events/fespang-2026/registrasi/tenant/';
   assert.equal((await worker.fetch(new Request(wrongLane),env)).status,409);
   const pLinked=await worker.fetch(new Request(participantGrant),env);
-  assert.equal(pLinked.status,303);assert.equal(pLinked.headers.get('Location'),'/events/fespang-2026/registrasi/');
+  assert.equal(pLinked.status,303);assert.equal(pLinked.headers.get('Location'),'/events/fespang-2026/registrasi/peserta/');
   const pCookie=pLinked.headers.get('Set-Cookie').split(';')[0];
 
   for (const [index, kind] of ['peserta', 'peserta', 'tenant', 'tenant'].entries()) {

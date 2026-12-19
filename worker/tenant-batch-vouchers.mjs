@@ -1,4 +1,4 @@
-const lanes = {tenant:{path:'/events/fespang-2026/registrasi/tenant/',cookie:'fespang_tenant_voucher',number:/^FSP-V-T-A[0-9]{4}$/,label:'Tenant'},peserta:{path:'/events/fespang-2026/registrasi/',cookie:'fespang_participant_voucher',number:/^FSP-V-P-A[0-9]{5}$/,label:'Peserta'}};
+const lanes = {tenant:{path:'/events/fespang-2026/registrasi/tenant/',cookie:'fespang_tenant_voucher',number:/^FSP-V-T-A[0-9]{4}$/,label:'Tenant'},peserta:{path:'/events/fespang-2026/registrasi/peserta/',cookie:'fespang_participant_voucher',number:/^FSP-V-P-A[0-9]{5}$/,label:'Peserta'}};
 const checkPath = '/api/fespang/v1/registrations/voucher/batch';
 const source = 'voucher-valid-inactive';
 const duration = 3 * 24 * 60 * 60;
