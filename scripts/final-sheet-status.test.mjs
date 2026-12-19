@@ -6,6 +6,8 @@ test('reference expects exact approved label in G',()=>{
  assert.equal(referenceHasFinalStatus([['','','','','','','Catatan status akhir'],['','','','','','','Pembayaran terverifikasi']]),false);
  assert.equal(referenceHasFinalStatus([['','','','','','','Catatan status akhir'],['','','','','','Terverifikasi','Sudah Bayar dan Disetujui']]),true);
  assert.equal(referenceHasFinalStatus([['','','','','','','Catatan status akhir'],['','','','','','',' Terverifikasi ']]),true);
+ assert.equal(referenceHasFinalStatus([['','','','','','','Catatan status akhir'],['','','','','','','Terverifikasi = Finance: Sudah Bayar + Admin: Disetujui.']]),true);
+ assert.equal(referenceHasFinalStatus([['','','','','','','Catatan status akhir'],['','','','','','','Terverifikasi = Finance: Belum Bayar + Admin: Disetujui.']]),false);
 });
 for(const kind of ['tenant','peserta'])test(kind+' only approved, paid, mapped, proof present, nonheld rows change',()=>{
  const t=kind==='tenant', [proof,initial,id,d,a]=t?[8,9,11,12,13]:[6,7,8,9,10];
