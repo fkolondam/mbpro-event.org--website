@@ -1,13 +1,13 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { createLarkDraft, replaceLarkDraft, readLarkSent } from '../lark-draft-gateway.mjs';
+import { createLarkDraft, replaceLarkDraft, readLarkSent, sendLarkDraft, sendScopes } from '../lark-draft-gateway.mjs';
 import { templatePreview } from './template-preview.mjs';
 import { notificationTemplate } from '../notification-templates.mjs';
 const ORIGIN = 'https://fespang-notification-lark.franky-11a.workers.dev';
 const REDIRECT = ORIGIN + '/oauth/lark/callback';
 const MAILBOX = 'info-fespang@mbpro-event.org';
-const SCOPE = 'mail:user_mailbox.message.address:read mail:user_mailbox.message.subject:read mail:user_mailbox.message:modify mail:user_mailbox:readonly mail:user_mailbox.message:readonly mail:user_mailbox.message.body:read offline_access';
-const requiredScopes=SCOPE.split(' ').filter(s=>!['offline_access','mail:user_mailbox.message.address:read','mail:user_mailbox.message.subject:read'].includes(s));
-const scopeOk=t=>{const scope=new Set(String(t.scope||'').split(/\s+/));return requiredScopes.every(s=>scope.has(s))&&!scope.has('mail:user_mailbox.message:send');};
+const SCOPE = 'mail:user_mailbox.message.address:read mail:user_mailbox.message.subject:read mail:user_mailbox.message:modify mail:user_mailbox:readonly mail:user_mailbox.message:readonly mail:user_mailbox.message.body:read mail:user_mailbox.message:send offline_access';
+const requiredScopes=SCOPE.split(' ').filter(s=>!['offline_access','mail:user_mailbox.message.address:read','mail:user_mailbox.message.subject:read','mail:user_mailbox.message:send'].includes(s));
+const scopeOk=t=>{const scope=new Set(String(t.scope||'').split(/\s+/));return requiredScopes.every(s=>scope.has(s));};
 const enc = new TextEncoder();
 const headers = {'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 const response = (body,status=200,extra={}) => new Response(body,{status,headers:{...headers,'Content-Type':'text/plain; charset=utf-8',...extra}});
@@ -375,7 +375,7 @@ export default{async fetch(req,env){
  const u=new URL(req.url);if(u.origin!==ORIGIN)return response('Not found',404);
  if(u.pathname==='/poc/template-preview'&&req.method==='GET')return new Response(templatePreview(),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
  if(u.pathname==='/poc/fespang-notification-logo.png'&&req.method==='GET')return new Response(approvedLogoBytes(),{headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'}});
- if(u.pathname==='/health'&&req.method==='GET')return response('FESPANG Lark POC: '+(configured(env)?'configured':'secrets pending')+'; no sending or registration bindings');
+ if(u.pathname==='/health'&&req.method==='GET')return response('FESPANG Lark notification service: '+(configured(env)?'configured':'secrets pending')+'; sending restricted to authenticated internal RPC');
  if(!configured(env))return response('OAuth configuration pending',503);
  let stage='request';
  try{
@@ -438,7 +438,7 @@ export default{async fetch(req,env){
    const host=u.searchParams.get('host')||'';
    return response('OAuth belum tersimpan. Tahap: '+stage+'; HTTP: '+http+'; Lark code: '+provider+(/^[a-z0-9.-]+\.larksuite\.com$/.test(host)?'; Redirect host: '+host:'')+'. Buka halaman setup dan masukkan setup key; token sementara yang masih valid akan diverifikasi ulang tanpa login Lark. Jangan bagikan credential.',400);
   }
-  if(u.pathname==='/oauth/lark/complete'&&req.method==='GET'){const row=await env.LARK_POC_DB.prepare('SELECT sealed_tokens FROM oauth_mailbox WHERE id=1 AND mailbox=?').bind(MAILBOX).first();const ok=row&&scopeOk(JSON.parse(await unseal(env.LARK_TOKEN_KEY,row.sealed_tokens)));return response(ok?'Mailbox verified. Updated OAuth read and modify scopes stored securely. No email sent.':'New OAuth authorization not yet stored.',ok?200:409);}
+  if(u.pathname==='/oauth/lark/complete'&&req.method==='GET'){const row=await env.LARK_POC_DB.prepare('SELECT sealed_tokens FROM oauth_mailbox WHERE id=1 AND mailbox=?').bind(MAILBOX).first();const ok=row&&scopeOk(JSON.parse(await unseal(env.LARK_TOKEN_KEY,row.sealed_tokens)));return response(ok?'Mailbox verified. OAuth credentials stored securely. '+(sendScopes(JSON.parse(await unseal(env.LARK_TOKEN_KEY,row.sealed_tokens)))?'Automatic send permission granted.':'Automatic send permission not granted.')+' No email sent.':'New OAuth authorization not yet stored.',ok?200:409);}
   return response('Not found',404);
  }catch(e){if(u.pathname==='/oauth/lark/callback'||stage==='pending-retry')return e instanceof OAuthError?oauthFail(e.stage,e.http,e.provider,e.host):oauthFail(stage);return response('Operation failed safely; no credential details exposed. Restart authorization if necessary.',500,{'Set-Cookie':cookie('',0)});}
 }};
@@ -448,4 +448,6 @@ export class FespangDraftService extends WorkerEntrypoint {
  async createDraft(job) { return createLarkDraft(this.env,job,approvedAccess); }
  async replaceDraft(job) { return replaceLarkDraft(this.env,job,approvedAccess); }
  async readSent(jobs) { return readLarkSent(this.env,jobs,approvedAccess); }
+ async sendCapability(){try{const {t}=await approvedAccess(this.env);return {available:sendScopes(t),enabled:this.env.LARK_AUTO_SEND_ENABLED==='true'};}catch{return {available:false,enabled:false};}}
+ async sendDraft(job) { return sendLarkDraft(this.env,job,approvedAccess); }
 }

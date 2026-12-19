@@ -82,3 +82,53 @@ export async function readLarkSent(env,expected,authorize,fetcher=fetch){
  }
  return {available:true,matches};
 }
+
+// Sending is RPC-only, separately enabled, and limited to a verified draft
+// already created by this gateway. Never retry an ambiguous provider POST.
+const sendScope='mail:user_mailbox.message:send';
+export function sendScopes(t){
+ const s=new Set(String(t?.scope??'').split(/\s+/));
+ return [sendScope,'mail:user_mailbox.message.address:read','mail:user_mailbox.message.subject:read','mail:user_mailbox.message.body:read'].every(x=>s.has(x));
+}
+export async function sendLarkDraft(env,job,authorize,fetcher=fetch){
+ if(env.LARK_AUTO_SEND_ENABLED!=='true')return {state:'unavailable',reason:'send-disabled'};
+ const {jobId,draftId,to,subject,type,attachments=[]}=job??{};
+ if(!/^[a-f0-9]{32}$/.test(jobId??'')||typeof draftId!=='string'||!draftId||draftId.length>256||
+   !/^N0[1-4]$/.test(type??'')||typeof to!=='string'||! /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$/.test(to)||typeof subject!=='string'||
+   !Array.isArray(attachments)||attachments.length!==(type==='N04'?2:0))throw Error('invalid-send-job');
+ const db=env.LARK_POC_DB;
+ const existing=await db.prepare('SELECT state,draft_id,message_id,sent_at FROM registration_lark_send_jobs WHERE job_id=?').bind(jobId).first();
+ if(existing){if(existing.draft_id!==draftId)throw Error('send identity mismatch');
+  return existing.state==='sent'?{state:'sent',messageId:existing.message_id,sentAt:existing.sent_at}:{state:'review',reason:'prior-send-attempt'};
+ }
+ const known=await db.prepare('SELECT state,draft_id FROM registration_lark_draft_jobs WHERE job_id=?').bind(jobId).first();
+ if(known?.state!=='draft_ready'||known.draft_id!==draftId)return {state:'review',reason:'unknown-draft'};
+ let t;try{({t}=await authorize(env));}catch{return {state:'unavailable',reason:'authorization-unavailable'};}
+ if(!sendScopes(t))return {state:'unavailable',reason:'send-scopes-required'};
+ const base='https://open.larksuite.com/open-apis/mail/v1/user_mailboxes/me/drafts/'+encodeURIComponent(draftId);
+ const headers={Authorization:'Bearer '+t.access_token,'Content-Type':'application/json; charset=utf-8'};
+ let j;
+ try{const r=await fetcher(base+'?format=full',{headers,redirect:'manual'});j=await r.json();
+ if(!r.ok||j.code!==0)return {state:'review',reason:'draft-not-confirmed'};
+ }catch{return {state:'unavailable',reason:'draft-read-unavailable'};}
+ const d=j.data?.draft,m=d?.message;
+ const files=Array.isArray(m?.attachments)?m.attachments.filter(x=>!x.is_inline):[];
+ if(d?.id!==draftId||m?.subject!==subject||!Array.isArray(m?.to)||m.to.length!==1||
+    m.to[0]?.mail_address?.toLowerCase()!==to.toLowerCase()||m.cc?.length||m.bcc?.length||
+    files.length!==attachments.length||!attachments.every(name=>files.some(x=>x.filename===name)))return {state:'review',reason:'draft-content-mismatch'};
+ const claim=await db.prepare("INSERT OR IGNORE INTO registration_lark_send_jobs(job_id,draft_id,state) VALUES(?,?,'attempting') RETURNING job_id").bind(jobId,draftId).first();
+ if(!claim)return {state:'review',reason:'concurrent-send-attempt'};
+ try{
+  const response=await fetcher(base+'/send',{method:'POST',headers,body:'{}',redirect:'manual'});
+  const result=await response.json(),data=result.data;
+  if(!response.ok||result.code!==0||data?.automation_send_disable_reason||data?.automation_send_disable_reference||
+    typeof data?.message_id!=='string'||!data.message_id||data.message_id.length>256)throw Error('send-not-confirmed');
+  const sentAt=new Date().toISOString();
+  const saved=await db.prepare("UPDATE registration_lark_send_jobs SET state='sent',message_id=?,sent_at=? WHERE job_id=? AND state='attempting'").bind(data.message_id,sentAt,jobId).run();
+  if((saved.meta?.changes??saved.changes)!==1)throw Error('send-ack-not-stored');
+  return {state:'sent',messageId:data.message_id,sentAt};
+ }catch{
+  await db.prepare("UPDATE registration_lark_send_jobs SET state='review' WHERE job_id=? AND state='attempting'").bind(jobId).run();
+  return {state:'review',reason:'send-unconfirmed'};
+ }
+}
