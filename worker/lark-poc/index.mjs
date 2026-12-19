@@ -16,10 +16,11 @@ const configured=env=>Boolean(env.LARK_APP_ID && env.LARK_APP_SECRET && env.LARK
 const cookie=(v,age)=>'__Host-lark_oauth='+v+'; Path=/; Max-Age='+age+'; Secure; HttpOnly; SameSite=Lax';
 const findCookie=req=>(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-lark_oauth='))?.slice(18)||'';
 const go=(location,extra={})=>response('',303,{Location:location,...extra});
-class OAuthError extends Error { constructor(stage,http=0,provider=0){super(stage);this.stage=stage;this.http=Number.isInteger(http)?http:0;this.provider=Number.isInteger(provider)?provider:0;} }
-const oauthFail=(stage,http=0,provider=0)=>go('/oauth/lark/error?'+new URLSearchParams({stage,http:String(http),provider:String(provider)}),{'Set-Cookie':cookie('',0)});
+class OAuthError extends Error { constructor(stage,http=0,provider=0,host=''){super(stage);this.stage=stage;this.http=Number.isInteger(http)?http:0;this.provider=Number.isInteger(provider)?provider:0;this.host=/^[a-z0-9.-]+\.larksuite\.com$/.test(host)?host:'';} }
+const oauthFail=(stage,http=0,provider=0,host='')=>go('/oauth/lark/error?'+new URLSearchParams({stage,http:String(http),provider:String(provider),...(host?{host}:{})}),{'Set-Cookie':cookie('',0)});
 async function tokenRequest(env,code,verifier){
- const r=await fetch('https://open.larksuite.com/open-apis/authen/v2/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grant_type:'authorization_code',client_id:env.LARK_APP_ID,client_secret:env.LARK_APP_SECRET,code,redirect_uri:REDIRECT,code_verifier:verifier}),redirect:'error'});
+ let r;try{r=await fetch('https://open.larksuite.com/open-apis/authen/v2/oauth/token',{method:'POST',headers:{'Content-Type':'application/json; charset=utf-8'},body:JSON.stringify({grant_type:'authorization_code',client_id:env.LARK_APP_ID,client_secret:env.LARK_APP_SECRET,code,redirect_uri:REDIRECT,code_verifier:verifier}),redirect:'manual'});}catch(e){const msg=String(e?.message||'').toLowerCase();const reason=/timed? ?out|timeout/.test(msg)?'timeout':/dns|resolve/.test(msg)?'dns':/tls|certificate|ssl/.test(msg)?'tls':/redirect/.test(msg)?'redirect':/subrequest|limit|resources/.test(msg)?'limit':'network';throw new OAuthError('token-fetch-'+reason);}
+ if(r.status>=300&&r.status<400){let host='unknown',name='';try{const target=new URL(r.headers.get('Location'),'https://open.larksuite.com');if(target.protocol==='https:'&&target.hostname.endsWith('.larksuite.com')){host='lark';name=target.hostname;}else host='other';}catch{}throw new OAuthError('token-redirect-'+host,r.status,0,name);}
  let result;try{result=await r.json();}catch{throw new OAuthError('token-response',r.status);}
  if(!r.ok||Number(result.code)!==0)throw new OAuthError('token-rejected',r.status,Number(result.code));
  if(!result.access_token||!result.refresh_token)throw new OAuthError('token-fields-missing',r.status);
@@ -71,9 +72,10 @@ export default{async fetch(req,env){
   if(u.pathname==='/oauth/lark/error'&&req.method==='GET'){
    const stage=u.searchParams.get('stage')||'',http=u.searchParams.get('http')||'0',provider=u.searchParams.get('provider')||'0';
    if(!/^[a-z-]{1,32}$/.test(stage)||!/^\d{1,3}$/.test(http)||!/^\d{1,10}$/.test(provider))return response('Invalid diagnostic',400);
-   return response('OAuth belum tersimpan. Tahap: '+stage+'; HTTP: '+http+'; Lark code: '+provider+'. Mulai otorisasi baru. Jangan bagikan credential.',400);
+   const host=u.searchParams.get('host')||'';
+   return response('OAuth belum tersimpan. Tahap: '+stage+'; HTTP: '+http+'; Lark code: '+provider+(/^[a-z0-9.-]+\.larksuite\.com$/.test(host)?'; Redirect host: '+host:'')+'. Mulai otorisasi baru. Jangan bagikan credential.',400);
   }
   if(u.pathname==='/oauth/lark/complete'&&req.method==='GET')return response((await env.LARK_POC_DB.prepare('SELECT id FROM oauth_mailbox WHERE id=1').first())?'Mailbox verified and encrypted OAuth credentials stored. No email sent.':'No authorization stored.');
   return response('Not found',404);
- }catch(e){if(u.pathname==='/oauth/lark/callback')return e instanceof OAuthError?oauthFail(e.stage,e.http,e.provider):oauthFail(stage);return response('Operation failed safely; no credential details exposed. Restart authorization if necessary.',500,{'Set-Cookie':cookie('',0)});}
+ }catch(e){if(u.pathname==='/oauth/lark/callback')return e instanceof OAuthError?oauthFail(e.stage,e.http,e.provider,e.host):oauthFail(stage);return response('Operation failed safely; no credential details exposed. Restart authorization if necessary.',500,{'Set-Cookie':cookie('',0)});}
 }};
