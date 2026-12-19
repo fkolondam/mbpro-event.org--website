@@ -36,7 +36,8 @@ export default{async fetch(req,env){
    await env.LARK_POC_DB.prepare('INSERT INTO oauth_attempts VALUES(?,?,?)').bind(url64(await hash(state)),await seal(env.LARK_TOKEN_KEY,verifier),now+600).run();
    const a=new URL('https://accounts.larksuite.com/open-apis/authen/v1/authorize');
    a.search=new URLSearchParams({client_id:env.LARK_APP_ID,redirect_uri:REDIRECT,response_type:'code',scope:SCOPE,state,code_challenge:url64(await hash(verifier)),code_challenge_method:'S256'});
-   return go(a.toString(),{'Set-Cookie':cookie(state,600)});
+   const href=a.toString().replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+   return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>Lanjutkan otorisasi Lark</title><h1>Setup key diterima</h1><p>Lanjutkan ke Lark untuk masuk sebagai akun Informasi FESPANG dan menyetujui akses. Tautan berlaku 10 menit.</p><p><a rel="noreferrer" href="'+href+'">Lanjutkan ke Lark</a></p></html>',200,{'Content-Type':'text/html; charset=utf-8','Set-Cookie':cookie(state,600)});
   }
   if(u.pathname==='/oauth/lark/callback'&&req.method==='GET'){
    const state=u.searchParams.get('state')||'',code=u.searchParams.get('code')||'';
