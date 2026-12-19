@@ -81,6 +81,14 @@ async function createCopy(job, folderId, file, token) {
       (existing.appProperties?.attachmentType ?? 'ktp') !== job.attachment_type) {
     throw new Error('Drive file identity mismatch');
   }
+  // The existing file has been identity-checked. Replace only its rendered PNG
+  // bytes after a date reissue, retaining the Drive ID and spreadsheet links.
+  if (job.date_reissue && ['card','voucher'].includes(job.attachment_type)) {
+    const patch = await request(`https://www.googleapis.com/upload/drive/v3/files/${job.drive_file_id}?uploadType=media&supportsAllDrives=true`, token, {
+      method: 'PATCH', headers: { 'Content-Type': 'image/png' }, body: file,
+    });
+    if (!patch.ok) throw new Error('Drive upload failed');
+  }
 }
 
 export function documentCutoff(env) {
@@ -123,7 +131,8 @@ export async function exportDocuments(env, registrationId = null, renderedOnly =
   `).bind(registrationId, registrationId).run();
   const { results: jobs } = await db.prepare(`
     SELECT e.registration_id, e.attachment_type, e.drive_file_id, e.folder_id, r.kind, r.full_name,
-      COALESCE(e.object_key, r.document_key) AS document_key
+      COALESCE(e.object_key, r.document_key) AS document_key,
+      EXISTS(SELECT 1 FROM registration_date_reissues d WHERE d.registration_id=e.registration_id) AS date_reissue
     FROM registration_drive_exports e JOIN registrations r ON r.id = e.registration_id
     WHERE e.exported_at IS NULL AND e.deleted_at IS NULL AND r.status <> 'cancelled' AND (? IS NULL OR e.registration_id = ?)
       AND (? = 1 OR e.attachment_type != 'ktp')
@@ -237,3 +246,4 @@ export async function purgeExpiredDocuments(env, now = Date.now()) {
   }
   return { deleted, failed };
 }
+

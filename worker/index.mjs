@@ -1,3 +1,5 @@
+import { runNotificationDrafts } from './notification-engine.mjs';
+import { recoveryEndpoint } from './registration-recovery.mjs';
 import { deleteUnverifiedParticipant } from './registration-correction.mjs';
 import { importManualRegistration } from './manual-registration.mjs';
 import { batchVoucherQR, handleBatchVoucherPage, readTenantVoucherCookie, voucherScanCode } from './tenant-batch-vouchers.mjs';
@@ -79,6 +81,7 @@ export default {
     const live = env.REGISTRATION_PAYMENT_REVIEW_SHEET && env.REGISTRATION_LIVE === 'true';
     if (controller.cron === '* * * * *') {
       if (live) await exportDocuments(env, null, true).catch(() => console.warn('Rendered Drive export pending retry'));
+      if (live) await runNotificationDrafts(env,renderRegistrationCard).catch(() => console.warn('Notification draft cycle pending review'));
       return;
     }
     if (controller.cron === '1-59/5 * * * *') {
@@ -100,6 +103,9 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === registrationPath + '/resume') {
+      try { return await recoveryEndpoint(request,env); } catch { return json({error:'recovery-unavailable'},503); }
+    }
     if (request.method === 'GET' && env.REGISTRATION_DB &&
         (url.hostname === 'mbpro-event.org' || previewKeys(url.hostname, env))) {
       const voucherPage = await handleBatchVoucherPage(request, env.REGISTRATION_DB, url);
@@ -109,7 +115,7 @@ export default {
       if (request.method !== 'GET' || !env.REGISTRATION_DB ||
           (url.hostname !== 'mbpro-event.org' && !previewKeys(url.hostname, env))) return json({ error: 'not-found' }, 404);
       const row = await findRegistrationSession(env, request, url.searchParams.get('kind'));
-      if (row?.payment_status !== 'paid' || !row.card_code || !row.voucher_code) return json({ error: 'not-found' }, 404);
+      if (row?.recovery_session || row?.payment_status !== 'paid' || !row.card_code || !row.voucher_code) return json({ error: 'not-found' }, 404);
       const voucher = url.searchParams.get('view') === 'voucher';
       const png = await renderRegistrationCard(env, { ...row, registration_id: row.id }, voucher, url.origin);
       return new Response(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } });
