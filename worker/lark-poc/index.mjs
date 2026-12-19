@@ -1,3 +1,5 @@
+import { WorkerEntrypoint } from 'cloudflare:workers';
+import { createLarkDraft } from '../lark-draft-gateway.mjs';
 import { templatePreview } from './template-preview.mjs';
 import { notificationTemplate } from '../notification-templates.mjs';
 const ORIGIN = 'https://fespang-notification-lark.franky-11a.workers.dev';
@@ -441,3 +443,7 @@ export default{async fetch(req,env){
  }catch(e){if(u.pathname==='/oauth/lark/callback'||stage==='pending-retry')return e instanceof OAuthError?oauthFail(e.stage,e.http,e.provider,e.host):oauthFail(stage);return response('Operation failed safely; no credential details exposed. Restart authorization if necessary.',500,{'Set-Cookie':cookie('',0)});}
 }};
 
+
+export class FespangDraftService extends WorkerEntrypoint {
+ async createDraft(job) { return createLarkDraft(this.env,job,approvedAccess); }
+}
