@@ -38,12 +38,15 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0016_registration_recovery_sessions.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0017_reissue_event_date.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0018_payment_proof_audit_email_status.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0019_paid_proof_replacement.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0020_automatic_email_dispatch.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0021_notification_delivery_sheet_integrity.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
     REGISTRATION_DB: { prepare(sql) {
       const statement = sqlite.prepare(sql);
-      return { bind(...args) {
+      return { first: async () => statement.get(), run: async () => statement.run(), all: async () => ({results:statement.all()}), bind(...args) {
         return {
           first: async () => statement.get(...args),
           run: async () => statement.run(...args.map(value => value instanceof ArrayBuffer ? new Uint8Array(value) : value)),

@@ -60,6 +60,9 @@ async function reference(token,id,props){
  const values=Array.from({length:managedHeight},(_,i)=>i===0?['Status Email','Validitas Email','Keterangan']:[statusLabels[i-1]??'',validityLabels[i-1]??'',descriptions[i-1]??'']);
  await api(token,id,':batchUpdate',{requests:[{updateCells:{start:{sheetId:props.sheetId,rowIndex:0,columnIndex:status},rows:values.map(r=>({values:r.map(stringValue=>({userEnteredValue:{stringValue}}))})),fields:'userEnteredValue'}},{updateCells:{start:{sheetId:props.sheetId,rowIndex:0,columnIndex:status},rows:[{values:[{note:'Tahap notifikasi tertinggi yang telah dikirim: 0 belum dikirim, 1 N01, 2 N02, 3 N03, 4 N04. Bukan jumlah pesan.'}]}],fields:'note'}}]});
  const wa=header.findIndex(x=>norm(x)==='status notif wa');
+ if(!(props.protectedRanges??[]).some(x=>x.description==='FESPANG managed email reference')){
+  await api(token,id,':batchUpdate',{requests:[{addProtectedRange:{protectedRange:{range:{sheetId:props.sheetId,startColumnIndex:status,endColumnIndex:valid+2},description:'FESPANG managed email reference',warningOnly:false,editors:{users:[],domainUsersCanEdit:false}}}}]});
+ }
  return {sheet:props.title,status,valid,wa};
 }
 export function whatsappLink(value){
@@ -133,11 +136,10 @@ async function syncEmailStatusSheetsUnlocked(env){
   if(changes.length)await api(token,target.spreadsheetId,'/values:batchUpdate',{valueInputOption:'RAW',data:changes});
   const verified=changes.length?await rows(token,target):grid;
   for(const r of results){
-   if(validEmail(r.email))continue;
    const current=verified[r.sheet_row-1]??[];
-   if(current[idIndex]!==r.id)throw Error('Invalid email row identity mismatch');
+   if(current[idIndex]!==r.id){if(current[idIndex])throw Error('Email row identity mismatch');continue;}
    const expected=emailCells(r,current[p.status],current[p.validity]);
-   if(current[p.status]!==expected.status||current[p.validity]!==expected.validity)throw Error('Invalid email status not verified');
+   if(current[p.status]!==expected.status||current[p.validity]!==expected.validity)throw Error('Email status not verified');
   }
   await db.prepare('INSERT INTO registration_sheet_notification_layout(destination,status_column,validity_column,waiver) VALUES(?,?,?,?) ON CONFLICT(destination) DO UPDATE SET status_column=excluded.status_column,validity_column=excluded.validity_column,waiver=excluded.waiver,updated_at=CURRENT_TIMESTAMP').bind(destination,col(p.status),col(p.validity),p.waiver??null).run();
  }
