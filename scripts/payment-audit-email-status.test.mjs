@@ -31,7 +31,9 @@ test('email status never counts drafts; preserves manual progress and confirmed 
  assert.equal(emailCells({email:'x@y.z',sent_count:0},null,null).status,'Email terkirim 0/4');
  assert.equal(emailCells({email:'x@y.z',sent_count:2},'Email terkirim 1/4',null).status,'Email terkirim 2/4');
  assert.equal(emailCells({email:'x@y.z',sent_count:0},'Email terkirim 3/4','Gagal terkirim (bounce)').validity,'Gagal terkirim (bounce)');
- assert.equal(emailCells({email:'',sent_count:0},null,null).validity,'Tidak ada alamat');
+ assert.deepEqual(emailCells({email:'',sent_count:0},'Email terkirim 1/4','Tidak ada alamat'),{status:'Email terkirim 0/4',validity:'Email tidak diisi/tidak valid'});
+ assert.equal(emailCells({email:'bad',sent_count:0},null,'Format tidak valid').validity,'Email tidak diisi/tidak valid');
+ assert.equal(emailCells({email:'x@y.z',sent_count:0},null,'Email tidak diisi/tidak valid').validity,'Belum diuji');
 });
 test('only positive Sent metadata matches correct recipient and time',()=>{
  const job={jobId:'a'.repeat(32),to:'x@y.z',subject:'Test',after:'2026-12-19T00:00:00Z',allowSubjectMatch:true};
