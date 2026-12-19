@@ -142,3 +142,16 @@ test('gateway send requires permission and confirmation, validates draft, never 
  const blocked=async(url)=>url.endsWith('/send')?(count++,Response.json({code:0,data:{automation_send_disable_reason:'blocked'}})):Response.json({code:0,data:{draft:{id:'draft2',message:{to:[{mail_address:second.to}],subject:second.subject}}}});
  assert.equal((await sendLarkDraft(env,second,authorize,blocked)).state,'review');assert.equal((await sendLarkDraft(env,second,authorize,blocked)).state,'review');assert.equal(count,2);
 });
+test('historical complete registration sends N04 directly without fake N03',async()=>{
+ const {sqlite,env,jobs}=setup();
+ env.NOTIFICATION_BACKFILL='all';
+ add(sqlite,'FSP-P-00088',new Date(Date.now()-10800000).toISOString());pay(sqlite,'FSP-P-00088');
+ sqlite.exec("UPDATE registration_payments SET paid_at=datetime('now','-4 hours'); UPDATE registration_cards SET issued_at=datetime('now','-4 hours')");
+ await runNotificationDrafts(env,render);
+ assert.deepEqual(rows(sqlite).map(x=>x.notification_type),['N04']);
+ assert.equal(jobs.length,1);assert.equal(jobs[0].type,'N04');
+ env.NOTIFICATION_MODE='lark-auto';env.LARK_DRAFTS.sendCapability=async()=>({available:true,enabled:true});
+ env.LARK_DRAFTS.sendDraft=async()=>({state:'sent',messageId:'direct-n04',sentAt:new Date().toISOString()});
+ await runAutomaticEmailSend(env);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM registration_email_receipts').get().n,1);
+});

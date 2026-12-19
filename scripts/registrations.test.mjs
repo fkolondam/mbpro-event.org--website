@@ -38,12 +38,15 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0016_registration_recovery_sessions.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0017_reissue_event_date.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0018_payment_proof_audit_email_status.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0019_paid_proof_replacement.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0020_automatic_email_dispatch.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0021_notification_delivery_sheet_integrity.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
     REGISTRATION_DB: { prepare(sql) {
       const statement = sqlite.prepare(sql);
-      return { bind(...args) {
+      return { first: async () => statement.get(), run: async () => statement.run(), all: async () => ({results:statement.all()}), bind(...args) {
         return {
           first: async () => statement.get(...args),
           run: async () => statement.run(...args.map(value => value instanceof ArrayBuffer ? new Uint8Array(value) : value)),
@@ -152,7 +155,7 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
   assert.equal(writes.length, 3);
   assert.equal(writes[1].url, writes[2].url);
   assert.match(decodeURIComponent(writes[0].url), /!A2:K2\?valueInputOption=RAW$/);
-  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A3:N3/);
+  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A5:N5/);
   const tenantRow = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'tenant'").get();
   assert.deepEqual(JSON.parse(writes[2].options.body).values, [[sheetRow(tenantRow)[0], 'Dapur Rasa Bogor',
     tenantRow.full_name, tenantRow.whatsapp, 'Kabupaten Bogor', 'Pangan olahan', 'Olahan pangan lokal khas Bogor.',

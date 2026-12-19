@@ -1,3 +1,4 @@
+import { withSheetMutex } from './sheet-mutex.mjs';
 import { googleAccessToken } from './google-oauth.mjs';
 
 const amountHeader = 'Nominal Pendaftaran';
@@ -74,7 +75,7 @@ async function reserveRow(db, destination, registration, target, rows) {
     SELECT sheet_row FROM registration_sheet_rows WHERE destination = ? AND registration_seq = ?
   `).bind(destination, registration.seq).first();
   const existingIndex = rows.findIndex(row => row[idIndex] === registration.id);
-  let candidate = existingIndex === -1 ? 2 : existingIndex + 2;
+  let candidate = existingIndex === -1 ? Math.max(2, rows.reduce((last, row, i) => row?.some(value => value !== "" && value != null) ? i + 3 : last, 2)) : existingIndex + 2;
   for (let attempt = 0; attempt < 30; attempt++) {
     const reservation = await findReservation();
     if (reservation) {
@@ -90,6 +91,7 @@ async function reserveRow(db, destination, registration, target, rows) {
     const reserved = new Set(results.map(row => row.sheet_row));
     if (existingIndex >= 0 && reserved.has(candidate)) throw new Error('Existing sheet record conflicts with reservation');
     if (existingIndex === -1) {
+      candidate = Math.max(candidate, 2, ...Array.from(reserved, value => value + 1));
       while (reserved.has(candidate) || rows[candidate - 2]?.some(value => value !== '' && value != null)) candidate++;
     }
 
@@ -141,7 +143,10 @@ async function saveRow(target, registration, token, row, currentCells, amountCol
   if (amountColumn) await write(amountColumn, amountColumn, [registration.amount_idr]);
 }
 
-export async function exportRegistrations(env, registrationId, reconcile = true) {
+export function exportRegistrations(env, registrationId, reconcile = true) {
+  return withSheetMutex(env,()=>exportRegistrationsUnlocked(env,registrationId,reconcile),{exported:0,failed:0});
+}
+async function exportRegistrationsUnlocked(env, registrationId, reconcile = true) {
   const targets = sheetTargets(env.GOOGLE_SHEETS_TARGETS);
   if (!targets.length) return { exported: 0, failed: 0 };
   let token;
@@ -242,7 +247,7 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
     }
   }
   for (const id of recalculate) {
-    const pending = await exportRegistrations(env, id, false);
+    const pending = await exportRegistrationsUnlocked(env, id, false);
     exported += pending.exported;
     failed += pending.failed;
   }
@@ -250,7 +255,8 @@ export async function exportRegistrations(env, registrationId, reconcile = true)
 }
 
 // A separate export pass updates completed rows without rewriting review cells.
-export async function exportRenderedCardLinks(env) {
+export function exportRenderedCardLinks(env) { return withSheetMutex(env,()=>exportRenderedCardLinksUnlocked(env)); }
+async function exportRenderedCardLinksUnlocked(env) {
   const targets = sheetTargets(env.GOOGLE_SHEETS_TARGETS);
   if (!targets.length) return;
   const token = await googleAccessToken(env);
@@ -302,3 +308,4 @@ export async function exportRenderedCardLinks(env) {
     }
   }
 }
+
