@@ -26,10 +26,29 @@ async function tokenRequest(env,code,verifier){
  if(!result.access_token||!result.refresh_token)throw new OAuthError('token-fields-missing',r.status);
  return result;
 }
-async function profile(t){const r=await fetch('https://open.larksuite.com/open-apis/mail/v1/user_mailboxes/me/profile',{headers:{Authorization:'Bearer '+t},redirect:'error'});let j;try{j=await r.json();}catch{throw new OAuthError('profile-response',r.status);}
+async function profile(t){let r;try{r=await fetch('https://open.larksuite.com/open-apis/mail/v1/user_mailboxes/me/profile',{headers:{Authorization:'Bearer '+t},redirect:'manual'});}catch(e){const msg=String(e?.message||'').toLowerCase();const reason=/timed? ?out|timeout/.test(msg)?'timeout':/dns|resolve/.test(msg)?'dns':/tls|certificate|ssl/.test(msg)?'tls':/redirect/.test(msg)?'redirect':/subrequest|limit|resources/.test(msg)?'limit':'network';throw new OAuthError('profile-fetch-'+reason);}
+ if(r.status>=300&&r.status<400){let host='unknown',name='';try{const target=new URL(r.headers.get('Location'),'https://open.larksuite.com');if(target.protocol==='https:'&&target.hostname.endsWith('.larksuite.com')){host='lark';name=target.hostname;}else host='other';}catch{}throw new OAuthError('profile-redirect-'+host,r.status,0,name);}
+ let j;try{j=await r.json();}catch{throw new OAuthError('profile-response',r.status);}
  if(!r.ok||Number(j.code)!==0)throw new OAuthError('profile-rejected',r.status,Number(j.code));
  if(typeof j.data?.primary_email_address!=='string')throw new OAuthError('profile-fields-missing',r.status);
  return j.data.primary_email_address.toLowerCase();}
+async function verifyPending(env){
+ const row=await env.LARK_POC_DB.prepare('SELECT sealed_tokens,expires_at FROM oauth_pending WHERE id=1 AND expires_at>?').bind(Date.now()).first();
+ if(!row)throw new OAuthError('pending-expired');
+ const t=JSON.parse(await unseal(env.LARK_TOKEN_KEY,row.sealed_tokens));
+ if(t.expires_at<=Date.now()||!t.access_token||!t.refresh_token)throw new OAuthError('pending-expired');
+ const actual=await profile(t.access_token);
+ if(actual!==MAILBOX){
+  await env.LARK_POC_DB.prepare('DELETE FROM oauth_pending WHERE id=1 AND sealed_tokens=?').bind(row.sealed_tokens).run();
+  throw new OAuthError('mailbox-mismatch');
+ }
+ await env.LARK_POC_DB.batch([
+  env.LARK_POC_DB.prepare('INSERT OR IGNORE INTO oauth_mailbox SELECT 1,?,sealed_tokens,? FROM oauth_pending WHERE id=1 AND sealed_tokens=? AND expires_at>?').bind(MAILBOX,Date.now(),row.sealed_tokens,Date.now()),
+  env.LARK_POC_DB.prepare('DELETE FROM oauth_pending WHERE id=1 AND sealed_tokens=?').bind(row.sealed_tokens)
+ ]);
+ if(!await env.LARK_POC_DB.prepare('SELECT id FROM oauth_mailbox WHERE id=1').first())throw new OAuthError('token-persist');
+ return go('/oauth/lark/complete',{'Set-Cookie':cookie('',0)});
+}
 export default{async fetch(req,env){
  const u=new URL(req.url);if(u.origin!==ORIGIN)return response('Not found',404);
  if(u.pathname==='/health'&&req.method==='GET')return response('FESPANG Lark POC: '+(configured(env)?'configured':'secrets pending')+'; no sending or registration bindings');
@@ -41,6 +60,9 @@ export default{async fetch(req,env){
    if(req.headers.get('Origin')!==ORIGIN||!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded'))return response('Forbidden: invalid form origin or format. Open the authorization page directly.',403);
    const body=await req.text();if(body.length>1024||!await same(new URLSearchParams(body).get('key')||'',env.LARK_SETUP_KEY))return response('Forbidden: setup key not accepted. Reopen the form and verify the setup key.',403);
    if(await env.LARK_POC_DB.prepare('SELECT id FROM oauth_mailbox WHERE id=1').first())return response('Mailbox already authorized; contact operator for reset',409);
+   stage='pending-retry';
+   await env.LARK_POC_DB.prepare('DELETE FROM oauth_pending WHERE expires_at<=?').bind(Date.now()).run();
+   if(await env.LARK_POC_DB.prepare('SELECT id FROM oauth_pending WHERE id=1').first())return await verifyPending(env);
    const state=random(), verifier=random(), now=Math.floor(Date.now()/1000);
    await env.LARK_POC_DB.prepare('DELETE FROM oauth_attempts WHERE expires_at<?').bind(now).run();
    await env.LARK_POC_DB.prepare('INSERT INTO oauth_attempts VALUES(?,?,?)').bind(url64(await hash(state)),await seal(env.LARK_TOKEN_KEY,verifier),now+600).run();
@@ -60,22 +82,24 @@ export default{async fetch(req,env){
    const verifier=await unseal(env.LARK_TOKEN_KEY,row.sealed_verifier);
    stage='token-exchange';
    const t=await tokenRequest(env,code,verifier);
-   stage='mailbox-profile';
-   if(await profile(t.access_token)!==MAILBOX)return oauthFail('mailbox-mismatch');
    const scope=new Set(String(t.scope||'').split(/\s+/));
-   if(SCOPE.split(' ').some(s=>!scope.has(s))||scope.has('mail:user_mailbox.message:send'))return oauthFail('scope-mismatch');
-   stage='token-persist';
-   const payload=JSON.stringify({access_token:t.access_token,refresh_token:t.refresh_token,expires_at:Date.now()+1000*Number(t.expires_in||0),refresh_expires_at:Date.now()+1000*Number(t.refresh_token_expires_in||0),scope:t.scope});
-   await env.LARK_POC_DB.prepare('INSERT INTO oauth_mailbox VALUES(1,?,?,?)').bind(MAILBOX,await seal(env.LARK_TOKEN_KEY,payload),Date.now()).run();
-   return go('/oauth/lark/complete',{'Set-Cookie':cookie('',0)});
+   if(!scope.has('mail:user_mailbox.message:modify')||!scope.has('mail:user_mailbox:readonly')||scope.has('mail:user_mailbox.message:send'))return oauthFail('scope-mismatch');
+   stage='pending-persist';
+   const expiresAt=Date.now()+1000*Number(t.expires_in||0);
+   if(!Number.isFinite(expiresAt)||expiresAt<=Date.now())return oauthFail('token-expiry-missing');
+   const payload=JSON.stringify({access_token:t.access_token,refresh_token:t.refresh_token,expires_at:expiresAt,refresh_expires_at:Date.now()+1000*Number(t.refresh_token_expires_in||0),scope:t.scope});
+   const sealed=await seal(env.LARK_TOKEN_KEY,payload);
+   await env.LARK_POC_DB.prepare('INSERT OR IGNORE INTO oauth_pending VALUES(1,?,?,?)').bind(sealed,Math.min(expiresAt,Date.now()+30*60*1000),Date.now()).run();
+   stage='mailbox-profile';
+   return await verifyPending(env);
   }
   if(u.pathname==='/oauth/lark/error'&&req.method==='GET'){
    const stage=u.searchParams.get('stage')||'',http=u.searchParams.get('http')||'0',provider=u.searchParams.get('provider')||'0';
    if(!/^[a-z-]{1,32}$/.test(stage)||!/^\d{1,3}$/.test(http)||!/^\d{1,10}$/.test(provider))return response('Invalid diagnostic',400);
    const host=u.searchParams.get('host')||'';
-   return response('OAuth belum tersimpan. Tahap: '+stage+'; HTTP: '+http+'; Lark code: '+provider+(/^[a-z0-9.-]+\.larksuite\.com$/.test(host)?'; Redirect host: '+host:'')+'. Mulai otorisasi baru. Jangan bagikan credential.',400);
+   return response('OAuth belum tersimpan. Tahap: '+stage+'; HTTP: '+http+'; Lark code: '+provider+(/^[a-z0-9.-]+\.larksuite\.com$/.test(host)?'; Redirect host: '+host:'')+'. Buka halaman setup dan masukkan setup key; token sementara yang masih valid akan diverifikasi ulang tanpa login Lark. Jangan bagikan credential.',400);
   }
   if(u.pathname==='/oauth/lark/complete'&&req.method==='GET')return response((await env.LARK_POC_DB.prepare('SELECT id FROM oauth_mailbox WHERE id=1').first())?'Mailbox verified and encrypted OAuth credentials stored. No email sent.':'No authorization stored.');
   return response('Not found',404);
- }catch(e){if(u.pathname==='/oauth/lark/callback')return e instanceof OAuthError?oauthFail(e.stage,e.http,e.provider,e.host):oauthFail(stage);return response('Operation failed safely; no credential details exposed. Restart authorization if necessary.',500,{'Set-Cookie':cookie('',0)});}
+ }catch(e){if(u.pathname==='/oauth/lark/callback'||stage==='pending-retry')return e instanceof OAuthError?oauthFail(e.stage,e.http,e.provider,e.host):oauthFail(stage);return response('Operation failed safely; no credential details exposed. Restart authorization if necessary.',500,{'Set-Cookie':cookie('',0)});}
 }};
