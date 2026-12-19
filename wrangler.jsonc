@@ -17,10 +17,14 @@
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "preview_urls": true,
   "vars": {
+    "NOTIFICATION_MODE": "off",
+    "NOTIFICATION_BACKFILL": "all",
+    "REGISTRATION_RECOVERY_ENABLED": "false",
     "REGISTRATION_BANK": "BCA",
     "REGISTRATION_BANK_ACCOUNT": "0020306416",
     "REGISTRATION_BANK_HOLDER": "PT MEOW PROJECT EVENT MANAGEMENT"
   },
+  "services": [{ "binding": "LARK_DRAFTS", "service": "fespang-notification-lark", "entrypoint": "FespangDraftService" }],
   "send_email": [{ "name": "REGISTRATION_CARD_MAIL", "allowed_sender_addresses": ["info-fespang2026@mbpro-event.org"] }],
   "triggers": { "crons": ["*/5 * * * *", "1-59/5 * * * *", "2-59/5 * * * *", "* * * * *"] },
   "images": { "binding": "REGISTRATION_IMAGES" },

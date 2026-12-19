@@ -124,3 +124,4 @@ web_path,sha256,source,review_status,notes
 /assets/fespang-2026/DejaVuSans.ttf,76cf655eb4a33d1c09e1e0c1bd58c5fa7d1923e9e79708faa628baf9bd084c93,DejaVu Sans,licensed,Registration card renderer
 /assets/fespang-2026/DejaVuSans-LICENSE.txt,e81d9dced49fea2a7d576cbea283873de58563c5d488f954deb282843c3ea79c,DejaVu Sans,licensed,Registration card renderer
 /assets/fespang-2026/registration-card-watermark.png,0eaa797351c86bbd24c5e1b8997da27677ef82b93920839a4a0cfa432a4ee439,Organizer-supplied FESPANG logo,approved,Diagonal watermark for registration card and lottery voucher
+/assets/fespang-2026/fespang-notification-logo.png,d4eb3e6235d05506001300bcd7bcdba6b7e7fa1210b6e694ff1fb581f45b47d6,Organizer-supplied FESPANG logo,approved,Notification email signature
