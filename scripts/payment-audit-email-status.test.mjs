@@ -39,3 +39,14 @@ test('only positive Sent metadata matches correct recipient and time',()=>{
  assert.equal(matchSent([m], [job]).length,1);
  assert.equal(matchSent([{...m,message_state:3},{...m,to:[{mail_address:'other@y.z'}]}],[job]).length,0);
 });
+test('paid proof replacement keeps settlement and only queues a new payment attachment',()=>{
+ const db=new DatabaseSync(':memory:');for(const f of readdirSync(dir).filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync(new URL(f,dir),'utf8'));
+ db.exec(`INSERT INTO registrations(event,kind,id,nik_fingerprint,full_name,email,whatsapp,payload_json,document_key,status) VALUES('fespang-2026','tenant','FSP-T-00999','test','Test','test@example.invalid','0800','{}','test','pending_review');
+ INSERT INTO registration_payments(registration_id,amount_idr,proof_key,status_token_hash,status,paid_at) VALUES('FSP-T-00999',200000,'old','token','paid','2026-12-13');
+ INSERT INTO registration_drive_exports(registration_id,attachment_type,object_key,drive_file_id,folder_id,exported_at) VALUES('FSP-T-00999','payment','old','old-drive','folder','2026-12-13');`);
+ assert.throws(()=>db.exec("INSERT INTO registration_paid_proof_replacements(registration_id,old_key,new_key,old_drive_id,old_folder_id) VALUES('FSP-T-00999','old','new','wrong','folder')"));
+ db.exec("INSERT INTO registration_paid_proof_replacements(registration_id,old_key,new_key,old_drive_id,old_folder_id) VALUES('FSP-T-00999','old','new','old-drive','folder')");
+ const p=db.prepare('SELECT * FROM registration_payments').get();
+ assert.equal(p.status,'paid');assert.equal(p.paid_at,'2026-12-13');assert.equal(p.amount_idr,200000);assert.equal(p.proof_key,'new');
+ const d=db.prepare('SELECT * FROM registration_drive_exports').get();assert.equal(d.object_key,'new');assert.equal(d.drive_file_id,null);assert.equal(d.exported_at,null);
+});

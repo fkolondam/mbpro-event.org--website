@@ -3,6 +3,7 @@ import { resetRejectedProofSheets, syncEmailStatusSheets } from './email-sheet-s
 import { runNotificationDrafts } from './notification-engine.mjs';
 import { recoveryEndpoint } from './registration-recovery.mjs';
 import { deleteUnverifiedParticipant } from './registration-correction.mjs';
+import { applyPaidProofReplacements } from './paid-proof-replacement.mjs';
 import { importManualRegistration } from './manual-registration.mjs';
 import { batchVoucherQR, handleBatchVoucherPage, readTenantVoucherCookie, voucherScanCode } from './tenant-batch-vouchers.mjs';
 import { renderRegistrationCard } from './registration-card-art.mjs';
@@ -82,6 +83,7 @@ export default {
   async scheduled(controller, env) {
     const live = env.REGISTRATION_PAYMENT_REVIEW_SHEET && env.REGISTRATION_LIVE === 'true';
     if (controller.cron === '* * * * *') {
+      if(live) await applyPaidProofReplacements(env).catch(() => console.warn('Proof replacement pending retry'));
       if (live) await exportDocuments(env, null, true).catch(() => console.warn('Rendered Drive export pending retry'));
       if (live) await runNotificationDrafts(env,renderRegistrationCard).catch(() => console.warn('Notification draft cycle pending review'));
       return;
