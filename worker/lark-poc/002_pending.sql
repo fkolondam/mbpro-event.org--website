@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS oauth_pending (id INTEGER PRIMARY KEY CHECK(id=1), sealed_tokens TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);
