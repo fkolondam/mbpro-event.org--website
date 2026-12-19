@@ -38,7 +38,8 @@ function json(data, status = 200, headers = {}) {
 function previewKeys(hostname, env) {
   const local = hostname === 'localhost' || hostname === '127.0.0.1';
   const voucherPreviewHost = 'feature-fespang-tenant-voucher-batch-mbpro-event-org--website.franky-11a.workers.dev';
-  if (hostname !== previewHost && hostname !== voucherPreviewHost && !local) return null;
+  const participantPreviewHost = 'feature-fespang-peserta-vouchers-mbpro-event-org--website.franky-11a.workers.dev';
+  if (hostname !== previewHost && hostname !== voucherPreviewHost && hostname !== participantPreviewHost && !local) return null;
   const { TURNSTILE_SITE_KEY: sitekey, TURNSTILE_SECRET_KEY: secret } = env;
   if (sitekey || secret) return sitekey && secret ? { sitekey, secret, test: false } : null;
   return { sitekey: testSitekey, secret: testSecret, test: true };
