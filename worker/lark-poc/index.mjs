@@ -53,24 +53,25 @@ const POC_PNGS = {"Kartu-FSP-UJI-POC.png":"iVBORw0KGgoAAAANSUhEUgAAAUAAAAB4CAIAA
 const POC_RECIPIENT='frankiezz1988@gmail.com';
 function makeDraft(job){
  const attachments=job==='png';
- const boundary='fespang-poc-'+random();
+ const boundary='lark-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('');
  const topic=attachments?'KARTU DAN VOUCHER':'UJI NOTIFIKASI';
  const lines=['From: "[NOTIFIKASI] PANITIA FESTIVAL PANGAN 2026 | '+topic+'" <'+MAILBOX+'>','To: <'+POC_RECIPIENT+'>','Subject: [POC - JANGAN DIKIRIM] '+(attachments?'Dua attachment PNG':'Uji draft notifikasi'),'Date: '+new Date().toUTCString(),'MIME-Version: 1.0','Message-ID: <fespang-poc-'+job+'@mbpro-event.org>'];
  const body='Uji teknis FESPANG 2026. Data sintetis, bukan pendaftaran asli. Jangan kirim draft ini.\n\nPANITIA FESPANG 2026';
- const b64body=btoa(String.fromCharCode(...enc.encode(body))).match(/.{1,76}/g).join('\n');
- if(!attachments)lines.push('Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',b64body);
+ const b64body=body;
+ if(!attachments)lines.push('Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: 7bit','',b64body);
  else{
-  lines.push('Content-Type: multipart/mixed; boundary="'+boundary+'"','','--'+boundary,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',b64body);
-  for(const [name,b64] of Object.entries(POC_PNGS))lines.push('--'+boundary,'Content-Type: image/png; name="'+name+'"','Content-Disposition: attachment; filename="'+name+'"','Content-Transfer-Encoding: base64','',b64.match(/.{1,76}/g).join('\n'));
+  lines.push('Content-Type: multipart/mixed; boundary='+boundary,'','--'+boundary,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: 7bit','',b64body);
+  for(const [name,b64] of Object.entries(POC_PNGS))lines.push('--'+boundary,'Content-Type: image/png; name="'+name+'"','Content-Disposition: attachment; filename="'+name+'"','Content-Transfer-Encoding: base64','',b64.match(/.{1,76}/g).join('\n'),'');
   lines.push('--'+boundary+'--');
  }
  // Lark's EML builder requires LF line endings, rather than CRLF.
- return url64(enc.encode(lines.join('\n')+'\n'));
+ const raw=url64(enc.encode(lines.join('\n')+'\n'));
+ return raw.padEnd(Math.ceil(raw.length/4)*4,'=');
 }
 async function repairPocDraft(env,t,job){
  const existing=await env.LARK_POC_DB.prepare("SELECT draft_id FROM poc_draft_jobs WHERE job=? AND state='draft_ready' AND draft_id IS NOT NULL").bind(job).first();
  if(!existing)return;
- const attempt=await env.LARK_POC_DB.prepare('INSERT OR IGNORE INTO poc_draft_repairs VALUES(?,?,NULL,NULL,NULL,NULL,NULL,?) RETURNING job').bind(job,'attempting',Date.now()).first();
+ const attempt=await env.LARK_POC_DB.prepare('INSERT OR IGNORE INTO poc_draft_repairs2 VALUES(?,?,NULL,NULL,NULL,NULL,NULL,?) RETURNING job').bind(job,'attempting',Date.now()).first();
  if(!attempt)return;
  let state='review',http=0,provider=0,recipientOk=null,attachmentCount=null,expected=null;
  try{
@@ -87,7 +88,7 @@ async function repairPocDraft(env,t,job){
    state='updated';
   }else if(http>=400&&http<500&&j?.code)state='rejected';
  }catch{}
- await env.LARK_POC_DB.prepare('UPDATE poc_draft_repairs SET state=?,http=?,provider_code=?,recipient_ok=?,attachment_count=?,expected_attachments=?,updated_at=? WHERE job=?').bind(state,http,provider,recipientOk,attachmentCount,expected,Date.now(),job).run();
+ await env.LARK_POC_DB.prepare('UPDATE poc_draft_repairs2 SET state=?,http=?,provider_code=?,recipient_ok=?,attachment_count=?,expected_attachments=?,updated_at=? WHERE job=?').bind(state,http,provider,recipientOk,attachmentCount,expected,Date.now(),job).run();
 }
 async function repairPoc(req,env){
  if(req.headers.get('Origin')!==ORIGIN||!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded'))return response('Forbidden',403);
@@ -100,11 +101,11 @@ async function repairPoc(req,env){
  if(!t.access_token||t.expires_at<=Date.now()+60000)return response('Access token expired or near expiry',409);
  const scope=new Set(String(t.scope||'').split(/\s+/));
  if(!scope.has('mail:user_mailbox.message:modify')||scope.has('mail:user_mailbox.message:send'))return response('Unexpected scope',403);
- const claim=await env.LARK_POC_DB.prepare('UPDATE poc_draft_repair_run SET claimed_at=? WHERE id=1 AND nonce_hash=? AND expires_at>? AND claimed_at IS NULL RETURNING id').bind(Date.now(),url64(await hash(nonce)),Date.now()).first();
+ const claim=await env.LARK_POC_DB.prepare('UPDATE poc_draft_repair2_run SET claimed_at=? WHERE id=1 AND nonce_hash=? AND expires_at>? AND claimed_at IS NULL RETURNING id').bind(Date.now(),url64(await hash(nonce)),Date.now()).first();
  if(!claim)return response('POC repair authorization expired or already used',403);
  if(await profile(t.access_token)!==MAILBOX)return response('Mailbox mismatch',403);
- await repairPocDraft(env,t,'plain');await repairPocDraft(env,t,'png');
- const rows=await env.LARK_POC_DB.prepare('SELECT job,state,http,provider_code,recipient_ok,attachment_count,expected_attachments FROM poc_draft_repairs ORDER BY job').all();
+ await repairPocDraft(env,t,'png');
+ const rows=await env.LARK_POC_DB.prepare('SELECT job,state,http,provider_code,recipient_ok,attachment_count,expected_attachments FROM poc_draft_repairs2 ORDER BY job').all();
  return response(JSON.stringify(rows.results));
 }
 async function createPocDraft(env,t,job){
@@ -146,7 +147,7 @@ export default{async fetch(req,env){
  if(!configured(env))return response('OAuth configuration pending',503);
  let stage='request';
  try{
-  if(u.pathname==='/poc/repair'&&req.method==='GET')return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>FESPANG synthetic draft repair</title><h1>POC repair existing drafts</h1><p>Updates only the two synthetic drafts; never sends.</p><form method="post" action="/poc/repair"><label>One-time test code <input name="nonce" type="password" autocomplete="off" required></label><button>Repair synthetic drafts</button></form></html>',200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
+  if(u.pathname==='/poc/repair'&&req.method==='GET')return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>FESPANG synthetic draft repair</title><h1>POC repair existing drafts</h1><p>Updates only the existing synthetic PNG draft; never sends.</p><form method="post" action="/poc/repair"><label>One-time test code <input name="nonce" type="password" autocomplete="off" required></label><button>Repair synthetic PNG draft</button></form></html>',200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
   if(u.pathname==='/poc/repair'&&req.method==='POST')return await repairPoc(req,env);
   if(u.pathname==='/poc/drafts'&&req.method==='GET')return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>FESPANG synthetic drafts</title><h1>POC draft only</h1><p>Creates two fixed synthetic drafts in the verified FESPANG mailbox; never sends.</p><form method="post" action="/poc/drafts"><label>One-time test code <input name="nonce" type="password" autocomplete="off" required></label><button>Prepare synthetic drafts</button></form></html>',200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
   if(u.pathname==='/poc/drafts'&&req.method==='POST')return await runDraftPoc(req,env);
