@@ -26,10 +26,10 @@ export default{async fetch(req,env){
  if(u.pathname==='/health'&&req.method==='GET')return response('FESPANG Lark POC: '+(configured(env)?'configured':'secrets pending')+'; no sending or registration bindings');
  if(!configured(env))return response('OAuth configuration pending',503);
  try{
-  if(u.pathname==='/oauth/lark/start'&&req.method==='GET')return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>FESPANG Lark OAuth</title><h1>Otorisasi mailbox FESPANG</h1><p>Masukkan setup key yang Anda simpan sendiri. Tidak ada email yang akan dikirim.</p><form method="post"><label>Setup key <input type="password" name="key" required autocomplete="off"></label><button>Mulai otorisasi</button></form></html>',200,{'Content-Type':'text/html; charset=utf-8'});
+  if(u.pathname==='/oauth/lark/start'&&req.method==='GET')return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>FESPANG Lark OAuth</title><h1>Otorisasi mailbox FESPANG</h1><p>Masukkan setup key yang Anda simpan sendiri. Tidak ada email yang akan dikirim.</p><form method="post" action="/oauth/lark/start"><label>Setup key <input type="password" name="key" required autocomplete="off"></label><button>Mulai otorisasi</button></form></html>',200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
   if(u.pathname==='/oauth/lark/start'&&req.method==='POST'){
-   if(req.headers.get('Origin')!==ORIGIN||!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded'))return response('Forbidden',403);
-   const body=await req.text();if(body.length>1024||!await same(new URLSearchParams(body).get('key')||'',env.LARK_SETUP_KEY))return response('Forbidden',403);
+   if(req.headers.get('Origin')!==ORIGIN||!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded'))return response('Forbidden: invalid form origin or format. Open the authorization page directly.',403);
+   const body=await req.text();if(body.length>1024||!await same(new URLSearchParams(body).get('key')||'',env.LARK_SETUP_KEY))return response('Forbidden: setup key not accepted. Reopen the form and verify the setup key.',403);
    if(await env.LARK_POC_DB.prepare('SELECT id FROM oauth_mailbox WHERE id=1').first())return response('Mailbox already authorized; contact operator for reset',409);
    const state=random(), verifier=random(), now=Math.floor(Date.now()/1000);
    await env.LARK_POC_DB.prepare('DELETE FROM oauth_attempts WHERE expires_at<?').bind(now).run();
