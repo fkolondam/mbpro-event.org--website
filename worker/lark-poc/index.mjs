@@ -1,12 +1,12 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { createLarkDraft } from '../lark-draft-gateway.mjs';
+import { createLarkDraft, replaceLarkDraft, readLarkSent } from '../lark-draft-gateway.mjs';
 import { templatePreview } from './template-preview.mjs';
 import { notificationTemplate } from '../notification-templates.mjs';
 const ORIGIN = 'https://fespang-notification-lark.franky-11a.workers.dev';
 const REDIRECT = ORIGIN + '/oauth/lark/callback';
 const MAILBOX = 'info-fespang@mbpro-event.org';
-const SCOPE = 'mail:user_mailbox.message:modify mail:user_mailbox:readonly mail:user_mailbox.message:readonly mail:user_mailbox.message.body:read offline_access';
-const requiredScopes=SCOPE.split(' ').filter(s=>s!=='offline_access');
+const SCOPE = 'mail:user_mailbox.message.address:read mail:user_mailbox.message.subject:read mail:user_mailbox.message:modify mail:user_mailbox:readonly mail:user_mailbox.message:readonly mail:user_mailbox.message.body:read offline_access';
+const requiredScopes=SCOPE.split(' ').filter(s=>!['offline_access','mail:user_mailbox.message.address:read','mail:user_mailbox.message.subject:read'].includes(s));
 const scopeOk=t=>{const scope=new Set(String(t.scope||'').split(/\s+/));return requiredScopes.every(s=>scope.has(s))&&!scope.has('mail:user_mailbox.message:send');};
 const enc = new TextEncoder();
 const headers = {'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
@@ -446,4 +446,6 @@ export default{async fetch(req,env){
 
 export class FespangDraftService extends WorkerEntrypoint {
  async createDraft(job) { return createLarkDraft(this.env,job,approvedAccess); }
+ async replaceDraft(job) { return replaceLarkDraft(this.env,job,approvedAccess); }
+ async readSent(jobs) { return readLarkSent(this.env,jobs,approvedAccess); }
 }
