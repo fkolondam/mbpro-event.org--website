@@ -1,3 +1,4 @@
+import { templatePreview } from './template-preview.mjs';
 const ORIGIN = 'https://fespang-notification-lark.franky-11a.workers.dev';
 const REDIRECT = ORIGIN + '/oauth/lark/callback';
 const MAILBOX = 'info-fespang@mbpro-event.org';
@@ -303,6 +304,7 @@ async function alternatePoc(req,env){
 }
 export default{async fetch(req,env){
  const u=new URL(req.url);if(u.origin!==ORIGIN)return response('Not found',404);
+ if(u.pathname==='/poc/template-preview'&&req.method==='GET')return new Response(templatePreview(),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
  if(u.pathname==='/health'&&req.method==='GET')return response('FESPANG Lark POC: '+(configured(env)?'configured':'secrets pending')+'; no sending or registration bindings');
  if(!configured(env))return response('OAuth configuration pending',503);
  let stage='request';
