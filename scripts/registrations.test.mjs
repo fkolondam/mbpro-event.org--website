@@ -155,7 +155,7 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
   assert.equal(writes.length, 3);
   assert.equal(writes[1].url, writes[2].url);
   assert.match(decodeURIComponent(writes[0].url), /!A2:K2\?valueInputOption=RAW$/);
-  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A3:N3/);
+  assert.match(decodeURIComponent(writes[2].url), /TENNANT.*!A5:N5/);
   const tenantRow = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'tenant'").get();
   assert.deepEqual(JSON.parse(writes[2].options.body).values, [[sheetRow(tenantRow)[0], 'Dapur Rasa Bogor',
     tenantRow.full_name, tenantRow.whatsapp, 'Kabupaten Bogor', 'Pangan olahan', 'Olahan pangan lokal khas Bogor.',
