@@ -141,12 +141,41 @@ async function runDraftPoc(req,env){
  const rows=await env.LARK_POC_DB.prepare('SELECT job,state,http,provider_code FROM poc_draft_jobs ORDER BY job').all();
  return response(JSON.stringify(rows.results));
 }
+async function inspectPoc(req,env){
+ if(req.headers.get('Origin')!==ORIGIN||!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded'))return response('Forbidden',403);
+ const body=await req.text();if(body.length>512)return response('Forbidden',403);
+ const nonce=new URLSearchParams(body).get('nonce')||'';
+ if(!/^[0-9a-f]{64}$/.test(nonce))return response('Forbidden',403);
+ const claim=await env.LARK_POC_DB.prepare('UPDATE poc_draft_inspect_run SET claimed_at=? WHERE id=1 AND nonce_hash=? AND expires_at>? AND claimed_at IS NULL RETURNING id').bind(Date.now(),url64(await hash(nonce)),Date.now()).first();
+ if(!claim)return response('Inspection authorization expired or already used',403);
+ const row=await env.LARK_POC_DB.prepare('SELECT sealed_tokens FROM oauth_mailbox WHERE id=1 AND mailbox=?').bind(MAILBOX).first();
+ if(!row)return response('Mailbox not verified',409);
+ const t=JSON.parse(await unseal(env.LARK_TOKEN_KEY,row.sealed_tokens));
+ if(!t.access_token||t.expires_at<=Date.now()+60000)return response('Access token expired or near expiry',409);
+ const scope=new Set(String(t.scope||'').split(/\s+/));
+ if(scope.has('mail:user_mailbox.message:send'))return response('Unexpected scope',403);
+ const out={read_scope:scope.has('mail:user_mailbox.message:readonly'),body_scope:scope.has('mail:user_mailbox.message.body:read'),drafts:[]};
+ for(const job of ['plain','png']){
+  const old=await env.LARK_POC_DB.prepare("SELECT draft_id FROM poc_draft_jobs WHERE job=? AND state='draft_ready'").bind(job).first();
+  if(!old?.draft_id)continue;
+  const entry={job,http:0,provider_code:0};
+  try{
+    const r=await fetch('https://open.larksuite.com/open-apis/mail/v1/user_mailboxes/me/drafts/'+encodeURIComponent(old.draft_id)+'?format=full',{headers:{Authorization:'Bearer '+t.access_token},redirect:'manual'});
+    entry.http=r.status;const j=await r.json();entry.provider_code=Number(j.code)||0;
+    if(r.ok&&j.code===0){const m=j.data?.draft?.message;entry.draft_match=j.data?.draft?.id===old.draft_id;entry.recipient=Array.isArray(m?.to)?(m.to.some(a=>a.mail_address?.toLowerCase()===POC_RECIPIENT)?'test-gmail':m.to.some(a=>a.mail_address?.toLowerCase()===MAILBOX)?'self':'other'):'not-returned';entry.attachments=Array.isArray(m?.attachments)?m.attachments.filter(a=>!a.is_inline).length:null;}
+  }catch{}
+  out.drafts.push(entry);
+ }
+ return response(JSON.stringify(out));
+}
 export default{async fetch(req,env){
  const u=new URL(req.url);if(u.origin!==ORIGIN)return response('Not found',404);
  if(u.pathname==='/health'&&req.method==='GET')return response('FESPANG Lark POC: '+(configured(env)?'configured':'secrets pending')+'; no sending or registration bindings');
  if(!configured(env))return response('OAuth configuration pending',503);
  let stage='request';
  try{
+  if(u.pathname==='/poc/inspect'&&req.method==='GET')return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>FESPANG POC inspection</title><h1>Inspect synthetic drafts</h1><p>Read-only check of two existing synthetic drafts. No changes or sending.</p><form method="post" action="/poc/inspect"><label>One-time test code <input name="nonce" type="password" autocomplete="off" required></label><button>Inspect synthetic drafts</button></form></html>',200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
+  if(u.pathname==='/poc/inspect'&&req.method==='POST')return await inspectPoc(req,env);
   if(u.pathname==='/poc/repair'&&req.method==='GET')return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>FESPANG synthetic draft repair</title><h1>POC repair existing drafts</h1><p>Updates only the existing synthetic PNG draft; never sends.</p><form method="post" action="/poc/repair"><label>One-time test code <input name="nonce" type="password" autocomplete="off" required></label><button>Repair synthetic PNG draft</button></form></html>',200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
   if(u.pathname==='/poc/repair'&&req.method==='POST')return await repairPoc(req,env);
   if(u.pathname==='/poc/drafts'&&req.method==='GET')return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>FESPANG synthetic drafts</title><h1>POC draft only</h1><p>Creates two fixed synthetic drafts in the verified FESPANG mailbox; never sends.</p><form method="post" action="/poc/drafts"><label>One-time test code <input name="nonce" type="password" autocomplete="off" required></label><button>Prepare synthetic drafts</button></form></html>',200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
