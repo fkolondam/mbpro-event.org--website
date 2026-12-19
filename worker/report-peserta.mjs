@@ -89,13 +89,30 @@ function cardRequests(id,existing){
  if(existing)q.push(format(id,69,69,2,13,{backgroundColor:palette.gray,textFormat:font(),wrapStrategy:'WRAP'}),px(id,'ROWS',69,69,31),{addConditionalFormatRule:{index:0,rule:{ranges:[range(id,69,69,10,10)],booleanRule:{condition:{type:'NUMBER_GREATER',values:[{userEnteredValue:'0'}]},format:{backgroundColor:palette.rust,textFormat:{foregroundColor:color('9A3026'),bold:true}}}}}});
  return q;
 }
+export function amountAudit(rows,grid){
+ const header=grid[0]??[],id=header.findIndex(x=>norm(x)==='nomor pendaftaran'),amount=header.findIndex(x=>norm(x)==='nominal pendaftaran');
+ const mismatches=[];
+ for(const r of rows){if(!active(r)||r.payment_status!=='paid'||grid[r.sheet_row-1]?.[id]!==r.id)continue;
+  const expected=positive(r.payment_amount),actual=positive(grid[r.sheet_row-1]?.[amount]);
+  if(expected!==actual)mismatches.push({id:r.id,db:expected,sheet:actual});
+ }
+ return mismatches;
+}
+function financialAuditLayout(id){
+ const q=[merge(id,8,8,2,13),format(id,8,8,2,13,{backgroundColor:palette.cream,textFormat:font(palette.ink,true),wrapStrategy:'WRAP'}),px(id,'ROWS',8,8,30),merge(id,120,120,2,13),cell(id,120,2,'06  Audit nominal Sheet–DB'),format(id,120,120,2,13,{backgroundColor:palette.dark,textFormat:font(palette.white,true,11)}),px(id,'ROWS',120,120,29)];
+ for(let r=121;r<=125;r++){for(const [c,end] of [[2,5],[6,7],[8,9],[10,11],[12,13]])q.push(merge(id,r,r,c,end));q.push(format(id,r,r,2,13,{backgroundColor:r%2===0?palette.gray:palette.white,textFormat:font(),wrapStrategy:'WRAP'}),px(id,'ROWS',r,r,31));if(r>121)q.push(format(id,r,r,6,11,{horizontalAlignment:'RIGHT',numberFormat:r===125?num:rp}));}
+ for(const [c,t] of [[2,'Metrik audit'],[6,'PESERTA'],[8,'TENANT'],[10,'GABUNGAN'],[12,'Keterangan']])q.push(cell(id,121,c,t),format(id,121,121,c,c==2?5:c+1,{textFormat:font(palette.ink,true),horizontalAlignment:'CENTER'}));
+ for(const [r,l,n] of [[122,'Pembayaran terverifikasi DB','Nilai payment_amount DB'],[123,'Nominal pendaftaran terverifikasi Sheet','Nilai nominal dari sheet'],[124,'Selisih nominal Sheet – DB','Bukan koreksi otomatis'],[125,'Record lunas berbeda nominal','ID sama; perlu rekonsiliasi']])q.push(cell(id,r,2,l),cell(id,r,12,n));
+ q.push({addConditionalFormatRule:{index:0,rule:{ranges:[range(id,124,124,10,10)],booleanRule:{condition:{type:'CUSTOM_FORMULA',values:[{userEnteredValue:'=ABS(J124)>0'}]},format:{backgroundColor:palette.rust,textFormat:{foregroundColor:color('9A3026'),bold:true}}}}}},{addConditionalFormatRule:{index:0,rule:{ranges:[range(id,125,125,10,10)],booleanRule:{condition:{type:'NUMBER_GREATER',values:[{userEnteredValue:'0'}]},format:{backgroundColor:palette.rust,textFormat:{foregroundColor:color('9A3026'),bold:true}}}}}});
+ return q;
+}
 export function buildReportLayout(id){
  const q=[{addSheet:{properties:{sheetId:id,title:TITLE,gridProperties:{rowCount:140,columnCount:13,hideGridlines:true},tabColorStyle:{rgbColor:palette.dark}}}},
   px(id,'COLUMNS',1,1,22),px(id,'COLUMNS',2,13,92),px(id,'ROWS',5,120,23),
   format(id,2,120,2,13,{backgroundColor:palette.white,textFormat:font(),verticalAlignment:'MIDDLE'}),
   merge(id,2,2,2,13),cell(id,2,2,'FESPANG 2026 | Dashboard registrasi'),format(id,2,2,2,13,{textFormat:font(palette.dark,true,14),borders:{bottom:{style:'SOLID',color:palette.line}}}),px(id,'ROWS',2,2,33),
   merge(id,3,3,2,5),cell(id,3,2,TITLE),merge(id,3,3,6,13),format(id,3,3,2,13,{textFormat:font(palette.muted,false,10)}),px(id,'ROWS',3,3,25)];
- q.push(...cardRequests(id,false));
+ q.push(...cardRequests(id,false),...financialAuditLayout(id));
  const section=(r,label)=>{q.push(merge(id,r,r,2,13),cell(id,r,2,label),format(id,r,r,2,13,{backgroundColor:palette.dark,textFormat:font(palette.white,true,11)}),px(id,'ROWS',r,r,29));};
  const header=r=>{for(const [c,end,t] of [[2,5,'Metrik'],[6,7,'PESERTA'],[8,9,'TENANT'],[10,11,'GABUNGAN'],[12,13,'Keterangan']])q.push(merge(id,r,r,c,end),cell(id,r,c,t));q.push(format(id,r,r,2,13,{backgroundColor:palette.gray,textFormat:font(palette.ink,true),horizontalAlignment:'CENTER'}));};
  section(15,'01  Status global dan integritas Sheet–DB');header(16);
@@ -184,30 +201,31 @@ export function syncReportPeserta(env){
    const metadata=await api(token,id,'?fields=sheets(properties(sheetId,title,gridProperties),charts(chartId))');
    let sheet=metadata.sheets.find(s=>s.properties.title===TITLE),sid=sheet?.properties.sheetId;
    if(!sheet){sid=72360001;while(metadata.sheets.some(s=>s.properties.sheetId===sid))sid++;await api(token,id,':batchUpdate',{requests:buildReportLayout(sid)});}
-   else{const v=await api(token,id,'/values/'+encodeURIComponent(quote(TITLE)+'!B2:B12'));if(v.values?.[0]?.[0]!=='FESPANG 2026 | Dashboard registrasi'||v.values?.[1]?.[0]!==TITLE)throw Error('Existing report tab is not backend-owned');if(v.values?.[10]?.[0]!=='↗ Proyeksi pendapatan')await api(token,id,':batchUpdate',{requests:cardRequests(sid,true)});}
+   else{const v=await api(token,id,'/values/'+encodeURIComponent(quote(TITLE)+'!B2:B12'));if(v.values?.[0]?.[0]!=='FESPANG 2026 | Dashboard registrasi'||v.values?.[1]?.[0]!==TITLE)throw Error('Existing report tab is not backend-owned');if(v.values?.[10]?.[0]!=='↗ Proyeksi pendapatan')await api(token,id,':batchUpdate',{requests:cardRequests(sid,true)});const av=await api(token,id,'/values/'+encodeURIComponent(quote(TITLE)+'!B120'));if(av.values?.[0]?.[0]!=='06  Audit nominal Sheet–DB')await api(token,id,':batchUpdate',{requests:financialAuditLayout(sid)});}
    const now=new Date(),wib=new Date(now.getTime()+7*3600000).toISOString(),stamp=wib.slice(0,10)+' '+wib.slice(11,19)+' WIB';
-   const requests=[cell(sid,3,6,'Data live: Sheet | Audit DB: '+stamp),cell(sid,86,2,'Tarif estimasi (IDR): Peserta '+(positive(lanes.peserta.fee)??'n.a.')+' / Tenant '+(positive(lanes.tenant.fee)??'n.a.'))];
+   const requests=[cell(sid,8,2,'=IF(OR(J124<>0,J125>0,J26+J27+J28+J29+J69>0),"⚠ Audit Sheet–DB: selisih nominal Rp "&TEXT(J124,"#,##0")&" / "&J125&" record berbeda nominal. Lihat bagian audit.","✓ Audit Sheet–DB: tidak ada selisih yang terdeteksi.")'),cell(sid,3,6,'Data live: Sheet | Audit DB: '+stamp),cell(sid,86,2,'Tarif estimasi (IDR): Peserta '+(positive(lanes.peserta.fee)??'n.a.')+' / Tenant '+(positive(lanes.tenant.fee)??'n.a.'))];
    for(const [r,[label,note]] of Object.entries(rowspec)){requests.push(cell(sid,+r,2,label),cell(sid,+r,12,note));}
    for(const [kind,c,i] of [['peserta','F',6],['tenant','H',8]]){
-    const lane=lanes[kind],f=sheetReportFormulas(lane.t,lane.grid,lane.fee,c);
+    const lane=lanes[kind],f=sheetReportFormulas(lane.t,lane.grid,lane.fee,c);lane.amountMismatches=amountAudit(lane.data,lane.grid);requests.push(cell(sid,122,i,lane.m[35]),cell(sid,123,i,'='+c+'35'),cell(sid,124,i,'='+c+'123-'+c+'122'),cell(sid,125,i,lane.amountMismatches.length));
     for(const r of Object.keys(rowspec).map(Number)){if(calculated.has(r)){if(r!==43&&r!==44)requests.push(cell(sid,r,i,formulas(r,c)));continue;}requests.push(cell(sid,r,i,f[r]??lane.m[r]??0));}
     for(let r=89;r<=102;r++)requests.push(cell(sid,r,i,f[r]));
    }
    for(let r=89;r<=102;r++){requests.push(cell(sid,r,2,'=TODAY()-'+(102-r)),format(sid,r,r,2,5,{numberFormat:{type:'DATE',pattern:'yyyy-mm-dd'}}));}
    for(const r of Object.keys(rowspec).map(Number)){if(r===43||r===44)continue;requests.push(cell(sid,r,10,calculated.has(r)?formulas(r,'J'):`=SUM(F${r},H${r})`));}
+   for(const r of [122,123,124,125])requests.push(cell(sid,r,10,`=SUM(F${r},H${r})`));
    await api(token,id,':batchUpdate',{requests});
-   const ranges=['J18','J20','J21','J22','J35','J36','J37','J38','J39','J40','J45','J46','J43','J44','J26','J27','J28','J29','J51','J58','J70','J69','F20','H20','H21','H22','H35','H36','H37','B13','F89','H102'];
+   const ranges=['J18','J20','J21','J22','J35','J36','J37','J38','J39','J40','J45','J46','J43','J44','J26','J27','J28','J29','J51','J58','J70','J69','F20','H20','H21','H22','H35','H36','H37','B13','F89','H102','J122','J123','J124','J125'];
    const query=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE'});ranges.forEach(a=>query.append('ranges',quote(TITLE)+'!'+a));
    const read=await api(token,id,'/values:batchGet?'+query);
    const vals=Object.fromEntries(ranges.map((a,i)=>[a,read.valueRanges?.[i]?.values?.[0]?.[0]??null]));
    const formulaQ=new URLSearchParams({valueRenderOption:'FORMULA'});for(const a of ['F20','H20','H21','H22','H35','H36','H37','H51','H58','H102'])formulaQ.append('ranges',quote(TITLE)+'!'+a);
    const source=await api(token,id,'/values:batchGet?'+formulaQ);const sourceFormulas=source.valueRanges?.map(v=>v.values?.[0]?.[0])??[];
-   const verified=sourceFormulas.length===10&&sourceFormulas.every(x=>typeof x==='string'&&x.startsWith('=')&&x.includes('!'))&&ranges.filter(a=>!['B13','J45','J46'].includes(a)).every(a=>typeof vals[a]==='number')&&vals.J38===vals.J35+vals.J36+vals.J37&&vals.J39===vals.J36+vals.J37&&vals.J18===vals.J20+vals.J21+vals.J22+vals.J69;
+   const verified=sourceFormulas.length===10&&sourceFormulas.every(x=>typeof x==='string'&&x.startsWith('=')&&x.includes('!'))&&ranges.filter(a=>!['B13','J45','J46'].includes(a)).every(a=>typeof vals[a]==='number')&&vals.J38===vals.J35+vals.J36+vals.J37&&vals.J39===vals.J36+vals.J37&&vals.J18===vals.J20+vals.J21+vals.J22+vals.J69&&vals.J124===vals.J35-vals.J122&&vals.J125===lanes.peserta.amountMismatches.length+lanes.tenant.amountMismatches.length;
    const p=vals.J43,u=vals.J44,validInputs=typeof p==='number'&&p>=0&&p<=1&&typeof u==='number'&&u>=0&&u<=1;
    const expected=validInputs&&!vals.J40&&!vals.J69?vals.J35+vals.J36*p+vals.J37*u:'n.a.';
    const forecastVerified=typeof expected==='number'?Math.abs(vals.J45-expected)<0.01&&Math.abs(vals.J46-(vals.J38-expected))<0.01:vals.J45==='n.a.'&&vals.J46==='n.a.';
    const meta=await api(token,id,'?fields=sheets(properties(sheetId,title,gridProperties),charts(chartId))');const charts=meta.sheets.find(s=>s.properties.sheetId===sid)?.charts?.length??0;
-   await record(db,{version:2,sheetId:sid,spreadsheetId:id,time:stamp,verified:verified&&forecastVerified&&charts===3,charts,metrics:vals,sourceFormulas,lanes:{peserta:lanes.peserta.m,tenant:lanes.tenant.m}});
-  }catch(e){await record(db,{version:2,verified:false,error:String(e).slice(0,250)});throw e;}
+   await record(db,{version:3,sheetId:sid,spreadsheetId:id,time:stamp,verified:verified&&forecastVerified&&charts===3,charts,metrics:vals,sourceFormulas,amountMismatches:{peserta:lanes.peserta.amountMismatches,tenant:lanes.tenant.amountMismatches},lanes:{peserta:lanes.peserta.m,tenant:lanes.tenant.m}});
+  }catch(e){await record(db,{version:3,verified:false,error:String(e).slice(0,250)});throw e;}
  },undefined);
 }
