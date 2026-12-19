@@ -76,6 +76,9 @@ async function fingerprint(nik, secret) {
 }
 
 export async function saveRegistration(env, record, ctx, voucherClaim) {
+  const batchNumber=record.details.batchVoucherNumber;
+  const validNumber=record.kind==='tenant'?/^FSP-V-T-A[0-9]{4}$/:/^FSP-V-P-A[0-9]{5}$/;
+  if((batchNumber||voucherClaim) && (!voucherClaim || batchNumber!==voucherClaim.number || !validNumber.test(batchNumber) || (voucherClaim.kind && voucherClaim.kind!==record.kind)))return {voucherUnavailable:true};
   const legacyId = `FSP-${record.kind === 'peserta' ? 'P' : 'T'}-${record.idempotencyKey.replaceAll('-', '').toUpperCase()}`;
   // This built-in key is used solely with strictly synthetic preview identifiers.
   const hash = await fingerprint(record.nik || 'no-nik:' + record.idempotencyKey, env.REGISTRATION_NIK_KEY ?? 'fespang-preview-only-synthetic-nik');
@@ -130,11 +133,11 @@ export async function saveRegistration(env, record, ctx, voucherClaim) {
       INSERT INTO registrations (event, kind, id, nik_fingerprint, full_name, email, whatsapp, payload_json, document_key, status)
       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review'
       WHERE ? IS NULL OR (? > unixepoch() AND EXISTS (
-        SELECT 1 FROM tenant_batch_vouchers WHERE voucher_number = ? AND registration_id IS NULL
+        SELECT 1 FROM registration_batch_vouchers WHERE voucher_number = ? AND kind=? AND registration_id IS NULL
       ))
       ON CONFLICT DO NOTHING
     `).bind(event, record.kind, id, hash, record.name, record.email, record.whatsapp, payload, documentKey, voucherClaim?.number ?? null,
-        voucherClaim?.expires ?? null, voucherClaim?.number ?? null).run();
+        voucherClaim?.expires ?? null, voucherClaim?.number ?? null, record.kind).run();
     row = await byIdentity();
     if (!row || !sameSubmission(row)) {
       if (!row || row.id !== id) {
@@ -174,3 +177,4 @@ export async function saveRegistration(env, record, ctx, voucherClaim) {
     : null;
   return { registrationNumber: id, status: row.status, payment };
 }
+

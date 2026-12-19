@@ -9,7 +9,7 @@ import { recoveryEndpoint } from './registration-recovery.mjs';
 import { deleteUnverifiedParticipant } from './registration-correction.mjs';
 import { applyPaidProofReplacements } from './paid-proof-replacement.mjs';
 import { importManualRegistration } from './manual-registration.mjs';
-import { batchVoucherQR, handleBatchVoucherPage, readTenantVoucherCookie, voucherScanCode } from './tenant-batch-vouchers.mjs';
+import { batchVoucherQR, handleBatchVoucherPage, readBatchVoucherCookie, voucherScanCode } from './tenant-batch-vouchers.mjs';
 import { renderRegistrationCard } from './registration-card-art.mjs';
 import { archiveAndSendRegistrationCards } from './registration-card-delivery.mjs';
 import { createRegistrationSession, findRegistrationSession, publicRegistrationSession, saveSessionProof, sessionCookie } from './registration-sessions.mjs';
@@ -38,7 +38,8 @@ function json(data, status = 200, headers = {}) {
 function previewKeys(hostname, env) {
   const local = hostname === 'localhost' || hostname === '127.0.0.1';
   const voucherPreviewHost = 'feature-fespang-tenant-voucher-batch-mbpro-event-org--website.franky-11a.workers.dev';
-  if (hostname !== previewHost && hostname !== voucherPreviewHost && !local) return null;
+  const participantPreviewHost = 'feature-fespang-peserta-vouchers-mbpro-event-org--website.franky-11a.workers.dev';
+  if (hostname !== previewHost && hostname !== voucherPreviewHost && hostname !== participantPreviewHost && !local) return null;
   const { TURNSTILE_SITE_KEY: sitekey, TURNSTILE_SECRET_KEY: secret } = env;
   if (sitekey || secret) return sitekey && secret ? { sitekey, secret, test: false } : null;
   return { sitekey: testSitekey, secret: testSecret, test: true };
@@ -151,12 +152,12 @@ export default {
         SELECT COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,c.registration_id,r.kind
         FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
         JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
-        LEFT JOIN tenant_batch_vouchers v ON v.registration_id=c.registration_id
+        LEFT JOIN registration_batch_vouchers v ON v.registration_id=c.registration_id
         WHERE c.voucher_code=?
       `).bind(voucherCode).first();
       if (row) return json({ valid: true, ...row });
-      if (voucherCode.startsWith('FSP26-A-')) {
-        const reserved = await env.REGISTRATION_DB.prepare('SELECT voucher_number FROM tenant_batch_vouchers WHERE qr_token=?')
+      if (/^FSP26-[AP]-/.test(voucherCode)) {
+        const reserved = await env.REGISTRATION_DB.prepare('SELECT voucher_number FROM registration_batch_vouchers WHERE qr_token=?')
           .bind(voucherCode).first();
         if (reserved) return json({
           valid: true, active: false, ...reserved, validationURL: batchVoucherQR(voucherCode, url.origin),
@@ -331,8 +332,8 @@ export default {
       const existing = sessionToken && await findRegistrationSession(env, request, record.kind);
       if (existing) return json(publicRegistrationSession(existing), 200);
       if (sessionToken) record.details.sessionOwnerHash = await paymentStatusTokenHash(sessionToken);
-      const voucherClaim = record.kind === 'tenant' && sessionToken
-        ? await readTenantVoucherCookie(request, env.REGISTRATION_DB) : undefined;
+      const voucherClaim = sessionToken
+        ? await readBatchVoucherCookie(request, env.REGISTRATION_DB, record.kind) : undefined;
       if (voucherClaim === null) return json({ error: 'voucher-claim-unavailable' }, 409);
       if (voucherClaim) record.details.batchVoucherNumber = voucherClaim.number;
       const result = await saveRegistration(env, record, sessionToken ? null : ctx, voucherClaim);
@@ -358,4 +359,5 @@ export default {
     }
   },
 };
+
 

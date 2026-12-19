@@ -34,7 +34,7 @@ export async function archiveAndSendRegistrationCards(env) {
            c.card_qr_png,c.voucher_qr_png,c.mail_message_id,r.email,r.kind,r.full_name,r.created_at
     FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
     JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
-    LEFT JOIN tenant_batch_vouchers v ON v.registration_id=c.registration_id
+    LEFT JOIN registration_batch_vouchers v ON v.registration_id=c.registration_id
     WHERE c.card_qr_png IS NULL OR c.voucher_qr_png IS NULL
       OR (? = 1 AND c.mail_message_id IS NULL AND c.mail_claim_until <= ? AND (? IS NULL OR unixepoch(r.created_at) < ?))
     ORDER BY c.issued_at,c.registration_id LIMIT 1
@@ -82,3 +82,4 @@ export async function archiveAndSendRegistrationCards(env) {
     }
   }
 }
+

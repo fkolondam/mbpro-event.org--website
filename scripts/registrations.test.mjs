@@ -41,6 +41,7 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0019_paid_proof_replacement.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0020_automatic_email_dispatch.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0021_notification_delivery_sheet_integrity.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0022_participant_batch_vouchers.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
@@ -488,6 +489,19 @@ test('four live-mode synthetic registrations reach the expected payment states w
   assert.equal(linked.headers.get('Location'), '/events/fespang-2026/registrasi/tenant/');
   assert.match(linked.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax; Max-Age=(259200|259199); Secure/);
   const claimCookie = linked.headers.get('Set-Cookie').split(';')[0];
+  assert.equal(env.sqlite.prepare('SELECT count(*) n FROM participant_batch_vouchers').get().n,0);
+  env.sqlite.exec("INSERT INTO participant_batch_vouchers(voucher_number) VALUES('FSP-V-P-A00001')");
+  const participantBatch=env.sqlite.prepare('SELECT voucher_number,qr_token FROM participant_batch_vouchers').get();
+  const participantScan=batchVoucherQR(participantBatch.qr_token);
+  const participantPage=await (await worker.fetch(new Request(participantScan),env)).text();
+  assert.match(participantPage,/Buka Registrasi Peserta/);
+  const participantGrant=new URL(participantPage.match(/href="([^"]+)"/)[1].replaceAll('&amp;','&'),path);
+  const wrongLane=new URL(participantGrant);wrongLane.pathname='/events/fespang-2026/registrasi/tenant/';
+  assert.equal((await worker.fetch(new Request(wrongLane),env)).status,409);
+  const pLinked=await worker.fetch(new Request(participantGrant),env);
+  assert.equal(pLinked.status,303);assert.equal(pLinked.headers.get('Location'),'/events/fespang-2026/registrasi/peserta/');
+  const pCookie=pLinked.headers.get('Set-Cookie').split(';')[0];
+
   for (const [index, kind] of ['peserta', 'peserta', 'tenant', 'tenant'].entries()) {
     const statusToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
     const payload = fixture(kind, {
@@ -521,10 +535,16 @@ test('four live-mode synthetic registrations reach the expected payment states w
       body: JSON.stringify(data),
     });
     const batchClaim = index === 2;
-    const response = await worker.fetch(request(payload, batchClaim ? claimCookie : undefined), env,
+    const participantClaim=index===0;
+    const response = await worker.fetch(request(payload, batchClaim ? claimCookie : participantClaim?pCookie:undefined), env,
       { waitUntil: task => tasks.push(task) });
     assert.equal(response.status, 201);
     const receipt = await response.json();
+    if(participantClaim){
+      assert.equal(env.sqlite.prepare('SELECT registration_id FROM participant_batch_vouchers').get().registration_id,receipt.registrationNumber);
+      assert.equal(receipt.cards,undefined);
+      assert.equal((await worker.fetch(new Request(participantGrant),env)).status,409);
+    }
     if (batchClaim) {
       const attached = env.sqlite.prepare('SELECT registration_id FROM tenant_batch_vouchers WHERE voucher_number=?')
         .get(batch.voucher_number);
@@ -601,7 +621,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
       cells.set(slot(kind === 'peserta' ? 'J' : 'M'), 'Sudah Bayar');
       cells.set(slot(kind === 'peserta' ? 'K' : 'N'), 'Disetujui');
     }
-    submitted.push({ kind, cookie, batchClaim, expected: paid ? 'paid' : 'pending_payment_verification' });
+    submitted.push({ kind, cookie, batchClaim, participantClaim, expected: paid ? 'paid' : 'pending_payment_verification' });
   }
 
   await worker.scheduled({cron:'*/5 * * * *'}, env);
@@ -623,6 +643,10 @@ test('four live-mode synthetic registrations reach the expected payment states w
         assert.match(active, /Nomor voucher valid\.<\/p>/);
         assert.doesNotMatch(active, /belum diaktifkan/);
         assert.doesNotMatch(active, /FSP-T-[0-9]/);
+      } else if(record.participantClaim){
+        assert.equal(session.cards.voucherCode,participantBatch.qr_token);
+        assert.equal(session.cards.voucherNumber,participantBatch.voucher_number);
+        assert.match(await (await worker.fetch(new Request(participantScan),env)).text(),/Nomor voucher valid\.<\/p>/);
       } else {
         assert.match(session.cards.voucherCode, /^FSP26-V-[a-f0-9]{32}$/);
       }
@@ -636,6 +660,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
   assert.equal(issued.length, 2);
   assert.equal(mail.length, 2);
   assert.ok(mail.some(message => message.attachments.some(file => file.filename === 'Voucher-FSP-V-T-A0001.png')));
+  assert.ok(mail.some(message => message.attachments.some(file => file.filename === 'Voucher-FSP-V-P-A00001.png')));
   for (const message of mail) {
     const registration = env.sqlite.prepare('SELECT email FROM registrations WHERE id=?')
       .get(message.subject.match(/\(([^)]+)\)$/)[1]);
@@ -850,4 +875,5 @@ test('participant correction clears only its own sheet and document records and 
   assert.equal(env.sqlite.prepare('SELECT count(*) AS n FROM registrations WHERE kind=?').get('tenant').n,1);
   assert.equal((await saveRegistration(env,validatePreviewRegistration(fixture()))).registrationNumber,'FSP-P-00001');
 });
+
 

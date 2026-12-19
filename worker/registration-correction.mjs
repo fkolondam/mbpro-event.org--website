@@ -20,6 +20,7 @@ async function deleteUnverifiedParticipantUnlocked(env, payload) {
     FROM registrations r LEFT JOIN registration_payments p ON p.registration_id=r.id
     LEFT JOIN registration_cards c ON c.registration_id=r.id
     WHERE r.id=? AND r.kind='peserta' AND c.registration_id IS NULL
+    AND NOT EXISTS(SELECT 1 FROM participant_batch_vouchers v WHERE v.registration_id=r.id)
   `).bind(id).first();
   if (!row || row.full_name !== name || row.payment_status === 'paid' ||
       !['pending_review','cancelled'].includes(row.status)) return null;

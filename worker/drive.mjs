@@ -172,7 +172,7 @@ export async function exportDocuments(env, registrationId = null, renderedOnly =
             r.full_name,r.kind,r.created_at
           FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
           JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
-          LEFT JOIN tenant_batch_vouchers v ON v.registration_id=c.registration_id
+          LEFT JOIN registration_batch_vouchers v ON v.registration_id=c.registration_id
           WHERE c.registration_id=?
         `).bind(job.registration_id).first();
         if (!record) continue;
@@ -274,3 +274,4 @@ export async function purgeRejectedProofs(env, now=Date.now()) {
     }catch{console.warn('Rejected proof retention cleanup pending');}
   }
 }
+
