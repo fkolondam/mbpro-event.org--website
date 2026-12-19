@@ -32,16 +32,17 @@ function logoSource(value) {
   try { const url = new URL(value || defaultLogoUrl); if (url.origin === 'https://mbpro-event.org' && !url.username && !url.password) return url.href; } catch {}
   return defaultLogoUrl;
 }
-// Lark rewrites paragraph margins to 4px. Use real blank lines plus native alignment.
-const bodyStyle = 'margin:0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#252b28;text-align:left;';
+// Inline styles on each text element reduce dependence on inheritance in email editors.
+const font = 'Roboto,Inter,Arial,Helvetica,sans-serif';
+const bodyStyle = 'margin:0;font-family:'+font+';font-size:15px;line-height:25px;font-weight:400;color:#28342f;text-align:left;';
 const para = value => '<p align="left" style="' + bodyStyle + '">' + escapeHtml(value) + '</p>';
-const gap = () => '<p align="left" style="margin:0;font-size:10px;line-height:1.2;">&nbsp;</p>';
-const sectionTitle = value => gap() + '<h2 align="left" style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:18px;line-height:1.4;font-weight:700;color:#174934;text-align:left">' + escapeHtml(value) + '</h2>';
+// Real blank lines survive editors that replace paragraph margins; size keeps rhythm controlled.
+const gap = (size=12) => '<p align="left" style="margin:0;font-family:'+font+';font-size:'+size+'px;line-height:'+size+'px;font-weight:400;">&nbsp;</p>';
+const sectionTitle = value => gap(20) + '<h2 align="left" style="margin:0 0 4px;font-family:'+font+';font-size:17px;line-height:24px;font-weight:500;color:#174934;text-align:left">' + escapeHtml(value) + '</h2>';
 function infoRows(rows) {
-  // Native data table only; no nested layout table. Do not force a fixed desktop width.
-  return '<table width="100%" cellspacing="0" cellpadding="6" style="width:100%;max-width:440px;border-collapse:collapse;table-layout:auto;text-align:left">' +
-    rows.map(([label,value,emphasis]) => '<tr><td width="36%" align="left" valign="top" style="padding:8px 8px 8px 0;border-bottom:1px solid #d7ded9;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#535d57;vertical-align:top;word-break:break-word">' + escapeHtml(label) + '</td>' +
-      '<td width="64%" align="left" valign="top" style="padding:8px 0;border-bottom:1px solid #d7ded9;font-family:Arial,Helvetica,sans-serif;font-size:' + (emphasis ? '17' : '15') + 'px;line-height:1.5;color:' + (emphasis ? '#174934' : '#252b28') + ';font-weight:700;vertical-align:top;word-wrap:break-word;overflow-wrap:anywhere"><strong>' + escapeHtml(value) + '</strong></td></tr>').join('') + '</table>';
+  return '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;table-layout:fixed;text-align:left">' +
+    rows.map(([label,value,emphasis]) => '<tr><td width="36%" align="left" valign="top" style="padding:10px 12px 10px 0;border-bottom:1px solid #e0e5e1;font-family:'+font+';font-size:13px;line-height:20px;font-weight:400;color:#5b6860;vertical-align:top;word-wrap:break-word;overflow-wrap:anywhere">' + escapeHtml(label) + '</td>' +
+      '<td width="64%" align="left" valign="top" style="padding:10px 0;border-bottom:1px solid #e0e5e1;font-family:'+font+';font-size:' + (emphasis ? '16' : '15') + 'px;line-height:23px;color:' + (emphasis ? '#174934' : '#28342f') + ';font-weight:'+(emphasis?'500':'400')+';vertical-align:top;word-wrap:break-word;overflow-wrap:anywhere">' + escapeHtml(value) + '</td></tr>').join('') + '</table>';
 }
 function renderHtml(type,row,{resumeUrl,logoUrl,transfer}) {
   const number = row.registration_id;
@@ -54,9 +55,9 @@ function renderHtml(type,row,{resumeUrl,logoUrl,transfer}) {
       infoRows([['Bank',transfer.bank],['Nomor rekening',transfer.account],['Atas nama',transfer.holder],['Nominal',amount(transfer.amount),true]]);
     if (type === 'N02') content += gap() + para('Apabila sudah melakukan pembayaran, Anda tidak perlu melakukan pembayaran kembali.');
     content += sectionTitle('Unggah bukti transfer') +
-      para('Silakan unggah bukti transfer melalui halaman registrasi Anda, atau klik link berikut :') +
-      '<p align="left" style="margin:12px 0 16px;text-align:left;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6"><a href="' + escapeHtml(resumeUrl) + '" style="color:#174934;font-weight:700;text-decoration:underline">Buka halaman registrasi</a></p>' +
-      '<p align="left" style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#535d57;text-align:left">Link bersifat pribadi. Mohon tidak membagikannya kepada orang lain.</p>';
+      para('Silakan unggah bukti transfer melalui halaman registrasi Anda, atau klik link berikut :') + gap(8) +
+      '<p align="left" style="margin:0;text-align:left;font-family:Roboto,Inter,Arial,Helvetica,sans-serif;font-size:15px;line-height:25px;font-weight:400"><a href="' + escapeHtml(resumeUrl) + '" style="color:#174934;font-weight:500;text-decoration:underline">Buka halaman registrasi</a></p>' + gap(8) +
+      '<p align="left" style="margin:0;font-family:Roboto,Inter,Arial,Helvetica,sans-serif;font-size:13px;line-height:21px;font-weight:400;color:#5b6860;text-align:left">Link bersifat pribadi. Mohon tidak membagikannya kepada orang lain.</p>';
   } else if (type === 'N03') {
     content += para('Pembayaran pendaftaran Festival Pangan Indonesia 2026 Anda telah berhasil diverifikasi.') + gap() +
       infoRows([['Nomor pendaftaran',number,true],['Status pembayaran','Lunas',true],['Nominal pembayaran',amount(row.amount_idr),true]]) +
@@ -72,12 +73,12 @@ function renderHtml(type,row,{resumeUrl,logoUrl,transfer}) {
       gap() + para('Simpan kartu dan voucher untuk digunakan sesuai petunjuk panitia pada hari pelaksanaan kegiatan.');
   }
   return '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
-    '<body style="margin:0;padding:0;background-color:#ffffff;color:#252b28;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;text-align:left">' +
-    '<div style="max-width:560px;margin:0 auto;padding:16px;text-align:left;background-color:#ffffff">' +
-    '<p align="center" style="margin:0 0 6px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#535d57;font-weight:700;text-align:center">FESTIVAL PANGAN INDONESIA 2026</p>' +
-    '<h1 align="center" style="margin:0;font-size:23px;line-height:1.3;color:#174934;font-family:Arial,Helvetica,sans-serif;font-weight:700;text-align:center">' + escapeHtml(titles[type]) + '</h1>' + gap() +
-    content + gap() +
-    '<p align="center" style="margin:0 0 10px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#535d57;text-align:center">Terima kasih,<br><strong style="font-size:15px;color:#252b28">PANITIA FESPANG 2026</strong></p>' +
+    '<body style="margin:0;padding:0;background-color:#ffffff;color:#252b28;font-family:Roboto,Inter,Arial,Helvetica,sans-serif;font-size:15px;line-height:25px;font-weight:400;text-align:left">' +
+    '<div style="box-sizing:border-box;width:100%;max-width:620px;margin:0 auto;padding:24px 20px;text-align:left;background-color:#ffffff">' +
+    '<p align="center" style="margin:0;font-family:Roboto,Inter,Arial,Helvetica,sans-serif;font-size:11px;line-height:18px;color:#5b6860;font-weight:400;letter-spacing:0.8px;text-align:center">FESTIVAL PANGAN INDONESIA 2026</p>' +
+    '<h1 align="center" style="margin:0;font-size:24px;line-height:32px;color:#174934;font-family:Roboto,Inter,Arial,Helvetica,sans-serif;font-weight:500;text-align:center">' + escapeHtml(titles[type]) + '</h1>' + gap(20) +
+    content + gap(24) +
+    '<p align="center" style="margin:0;font-family:Roboto,Inter,Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;font-weight:400;color:#5b6860;text-align:center">Terima kasih,<br><span style="font-family:Roboto,Inter,Arial,Helvetica,sans-serif;font-size:14px;font-weight:500;color:#28342f">PANITIA FESPANG 2026</span></p>' + gap(8) +
     '<p align="center" style="margin:0;text-align:center"><img src="' + escapeHtml(logoSource(logoUrl)) + '" width="150" height="46" alt="Logo FESPANG 2026" style="width:150px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none"></p>' +
     '</div></body></html>';
 }
@@ -103,3 +104,4 @@ export function notificationTemplate(type, row, { resumeUrl, logoUrl } = {}) {
   const html = renderHtml(type,row,{resumeUrl,logoUrl,transfer});
   return { from: { email:'info-fespang2026@mbpro-event.org', name:'[NOTIFIKASI] PANITIA FESTIVAL PANGAN 2026 | ' + topics[type] }, to: row.email, subject: subjects[type] + ' — ' + row.registration_id, text: lines.join('\n'), html };
 }
+
