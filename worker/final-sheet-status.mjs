@@ -6,12 +6,12 @@ const label='Terverifikasi';
 const norm=x=>String(x??'').trim().toLowerCase();
 const quote=x=>"'"+x.replace(/'/g,"''")+"'";
 export function referenceHasFinalStatus(grid){
- return norm(grid[0]?.[6])==='catatan status akhir' && grid.slice(1).some(r=>r[6]===label);
+ return grid.slice(1).some(r=>norm(r[6])===norm(label)|| /^terverifikasi\s*[:–—-]/i.test(String(r[6]??'').trim()) || (norm(grid[0]?.[6])==='catatan status akhir' && norm(r[5])===norm(label) && String(r[6]??'').trim().length>0));
 }
 export function planFinalStatus(grid,mapping,kind){
  const tenant=kind==='tenant', [proof,initial,id,decision,admin]=tenant?[8,9,11,12,13]:[6,7,8,9,10];
  const h=grid[0]??[];
- if(norm(h[initial])!=='status awal'||norm(h[id])!=='nomor pendaftaran'||norm(h[decision])!=='status pembayaran'||norm(h[admin])!=='verifikasi admin')throw Error('Unexpected payment status headers');
+ if(!['status awal','catatan status awal'].includes(norm(h[initial]))||norm(h[id])!=='nomor pendaftaran'||norm(h[decision])!=='status pembayaran'||norm(h[admin])!=='verifikasi admin')throw Error('Unexpected payment status headers');
  const seen=new Set(),changes=[],rows=[],issues=[];
  const duplicates=new Set();
  for(const row of grid.slice(1)){if(row[id]){if(seen.has(row[id]))duplicates.add(row[id]);seen.add(row[id]);}}
@@ -40,8 +40,8 @@ async function api(token,target,path,body){
  const res=await fetch(new Request('https://sheets.googleapis.com/v4/spreadsheets/'+target.spreadsheetId+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'manual',signal:AbortSignal.timeout(15000)}));
  if(!res.ok)throw Error('Final sheet status API '+res.status);return res.json();
 }
-async function read(token,target,sheet=target.sheet){
- return (await api(token,target,'/values/'+encodeURIComponent(quote(sheet))+'?valueRenderOption=FORMULA')).values??[];
+async function read(token,target,sheet=target.sheet,render='FORMULA'){
+ return (await api(token,target,'/values/'+encodeURIComponent(quote(sheet))+'?valueRenderOption='+render)).values??[];
 }
 async function record(db,name,snapshot,once=false){
  // Completed maintenance records are audit snapshots only, never acquire the row-migration gate.
@@ -56,15 +56,16 @@ export function syncFinalSheetStatus(env){
    const destination=target.spreadsheetId+':'+target.sheet;
    if(destination!==(target.kind==='tenant'?env.REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET:env.REGISTRATION_PAYMENT_REVIEW_SHEET))continue;
    const key='verified-status-v1-'+target.kind;
-   const ref=await read(token,target,'REFERENSI');
-   if(!referenceHasFinalStatus(ref)){await record(db,key,{error:'REFERENSI G missing exact Terverifikasi label'});continue;}
+   const ref=await read(token,target,'REFERENSI','UNFORMATTED_VALUE');
+   if(!referenceHasFinalStatus(ref)){await record(db,key,{error:'REFERENSI G missing Terverifikasi label',referenceFG:ref.slice(0,25).map(r=>[5,6].map(i=>String(r[i]??'').slice(0,150)))});continue;}
    const {results:mapping}=await db.prepare(`SELECT r.id,s.sheet_row,p.status payment_status,p.proof_key IS NOT NULL has_proof,c.card_code IS NOT NULL card,c.voucher_code IS NOT NULL voucher,
      EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=r.id) OR EXISTS(SELECT 1 FROM registration_payment_proof_audit a WHERE a.registration_id=r.id AND a.sheet_reset_at IS NULL) held
      FROM registrations r JOIN registration_sheet_rows s ON s.registration_seq=r.seq AND s.destination=?
      LEFT JOIN registration_payments p ON p.registration_id=r.id LEFT JOIN registration_cards c ON c.registration_id=r.id
      WHERE r.kind=? AND r.status NOT IN ('cancelled','rejected') ORDER BY s.sheet_row`).bind(destination,target.kind).all();
    let before;
-   try{before=planFinalStatus(await read(token,target),mapping,target.kind);}catch(e){await record(db,key,{error:String(e)});continue;}
+   const initialGrid=await read(token,target);
+   try{before=planFinalStatus(initialGrid,mapping,target.kind);}catch(e){await record(db,key,{error:String(e),headers:initialGrid[0]?.slice(0,16)});continue;}
    // The audit snapshot captures only operational status/IDs, never names, addresses, URLs or OAuth.
    await record(db,key+'-before',{reference:'REFERENSI!G',...before},true);
    if(before.changes.length){
