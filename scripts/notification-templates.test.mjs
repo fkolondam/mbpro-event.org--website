@@ -40,3 +40,15 @@ test('escape participant values and safe logo fallback',()=>{
  const m=notificationTemplate('N04',{...row,full_name:'<script>alert(1)</script>',voucher_number:'<img src=x onerror=x>'},{logoUrl:'https://outside.example/track.png'});
  assert.ok(!m.html.includes('<script>'));assert.ok(!m.html.includes('<img src=x'));assert.ok(m.html.includes('&lt;script&gt;'));assert.ok(m.html.includes(logo));assert.ok(!m.html.includes('outside.example'));
 });
+
+test('V4 regular text, medium headings and responsive center column',()=>{
+ for(const type of ['N01','N02','N03','N04']){
+  const {html}=notificationTemplate(type,row,{resumeUrl});
+  assert.match(html,/font-family:Roboto,Inter,Arial,Helvetica,sans-serif/);
+  assert.match(html,/font-size:15px;line-height:25px;font-weight:400/);
+  assert.match(html,/max-width:620px;margin:0 auto;padding:24px 20px/);
+  assert.match(html,/font-size:24px;line-height:32px;[^"]*font-weight:500/);
+  assert.doesNotMatch(html,/<strong|font-weight:700/);
+  assert.match(html,/table-layout:fixed/);
+ }
+});
