@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS poc_draft_run (id INTEGER PRIMARY KEY CHECK(id=1), nonce_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, claimed_at INTEGER); CREATE TABLE IF NOT EXISTS poc_draft_jobs (job TEXT PRIMARY KEY, state TEXT NOT NULL, draft_id TEXT, http INTEGER, provider_code INTEGER, updated_at INTEGER NOT NULL);
