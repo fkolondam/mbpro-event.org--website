@@ -27,13 +27,12 @@ test('safe status columns after WA without shifting core or overwriting existing
  const h2=Array(16).fill('x');h2[11]='Nomor Pendaftaran';h2[3]='Status WA';p=planEmailColumns([h2],'tenant');assert.equal(p.status,16);assert.ok(p.waiver);
  assert.throws(()=>planEmailColumns([Array(20).fill('x')],'tenant'));
 });
-test('email status never counts drafts; preserves manual progress and confirmed bounce',()=>{
- assert.equal(emailCells({email:'x@y.z',sent_count:0},null,null).status,'Email terkirim 0/4');
- assert.equal(emailCells({email:'x@y.z',sent_count:2},'Email terkirim 1/4',null).status,'Email terkirim 2/4');
- assert.equal(emailCells({email:'x@y.z',sent_count:0},'Email terkirim 3/4','Gagal terkirim (bounce)').validity,'Gagal terkirim (bounce)');
- assert.deepEqual(emailCells({email:'',sent_count:0},'Email terkirim 1/4','Tidak ada alamat'),{status:'Email terkirim 0/4',validity:'Email tidak diisi/tidak valid'});
- assert.equal(emailCells({email:'bad',sent_count:0},null,'Format tidak valid').validity,'Email tidak diisi/tidak valid');
- assert.equal(emailCells({email:'x@y.z',sent_count:0},null,'Email tidak diisi/tidak valid').validity,'Belum diuji');
+test('email stage derives from highest sent notification, never manual status',()=>{
+ assert.equal(emailCells({email:'x@y.z',sent_stage:0},'Email terkirim 4/4').status,'Email terkirim 0/4');
+ assert.equal(emailCells({email:'x@y.z',sent_stage:4,delivery_state:'delivered'}).status,'Email terkirim 4/4');
+ assert.equal(emailCells({email:'x@y.z',sent_stage:1,delivery_state:'bounce'}).validity,'Gagal terkirim (bounce)');
+ assert.deepEqual(emailCells({email:'',sent_stage:0}),{status:'Email terkirim 0/4',validity:'Email tidak diisi/tidak valid'});
+ assert.equal(emailCells({email:'x@y.z',sent_stage:0}).validity,'Belum dikirim');
 });
 test('only positive Sent metadata matches correct recipient and time',()=>{
  const job={jobId:'a'.repeat(32),to:'x@y.z',subject:'Test',after:'2026-12-19T00:00:00Z',allowSubjectMatch:true};

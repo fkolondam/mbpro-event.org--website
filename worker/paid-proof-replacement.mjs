@@ -1,3 +1,4 @@
+import { withSheetMutex } from './sheet-mutex.mjs';
 import { googleAccessToken } from './google-oauth.mjs';
 import { sheetTargets } from './sheets.mjs';
 import { driveFolders, exportDocuments } from './drive.mjs';
@@ -6,7 +7,8 @@ const drive='https://www.googleapis.com/drive/v3/files/';
 const validId=/^[\w-]{10,200}$/;
 const link=id=>'https://drive.google.com/file/d/'+id+'/view';
 const req=(url,token,method='GET',body)=>fetch(new Request(url,{method,redirect:'manual',signal:AbortSignal.timeout(12000),headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}));
-export async function applyPaidProofReplacements(env){
+export function applyPaidProofReplacements(env) {return withSheetMutex(env,()=>applyPaidProofReplacementsUnlocked(env),undefined);}
+async function applyPaidProofReplacementsUnlocked(env){
  const db=env.REGISTRATION_DB;
  const {results}=await db.prepare(`SELECT q.*,r.kind,r.seq FROM registration_paid_proof_replacements q JOIN registrations r ON r.id=q.registration_id WHERE q.completed_at IS NULL ORDER BY q.id LIMIT 2`).all();
  for(const q of results){

@@ -1,3 +1,4 @@
+import { withSheetMutex } from './sheet-mutex.mjs';
 import { googleAccessToken } from './google-oauth.mjs';
 import { sheetTargets } from './sheets.mjs';
 import { driveFolders } from './drive.mjs';
@@ -9,7 +10,8 @@ async function googleRequest(url, token, method='GET') {
 
 // Correct a mistakenly submitted unpaid participant only. Never invalidate
 // issued credentials or alter tenant rows or previously allocated numbers.
-export async function deleteUnverifiedParticipant(env, payload) {
+export function deleteUnverifiedParticipant(env,payload){return withSheetMutex(env,()=>deleteUnverifiedParticipantUnlocked(env,payload),()=>{throw Error("Sheet maintenance in progress")});}
+async function deleteUnverifiedParticipantUnlocked(env, payload) {
   const {registrationNumber:id, expectedName:name, confirmed} = payload ?? {};
   if (!/^FSP-P-\d{5}$/.test(id ?? '') || typeof name !== 'string' || confirmed !== true) return null;
   const db = env.REGISTRATION_DB;
@@ -87,3 +89,4 @@ export async function deleteUnverifiedParticipant(env, payload) {
   const next = await db.prepare("SELECT COALESCE(MAX(number),0)+1 AS next_number FROM registration_number_reservations WHERE kind='peserta'").bind().first();
   return {deleted:id,sheetsCleared:sheetRows.length,documentsDeleted:attachments.length,nextParticipantNumber:next.next_number};
 }
+

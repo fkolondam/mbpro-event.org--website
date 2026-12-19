@@ -1,3 +1,4 @@
+import { withSheetMutex } from './sheet-mutex.mjs';
 import { boundRegistrationPng } from './ktp-watermark.mjs';
 import { googleAccessToken } from './google-oauth.mjs';
 import { sheetTargets } from './sheets.mjs';
@@ -34,7 +35,8 @@ export async function normalizePaymentProof(images, bytes) {
   return (await boundRegistrationPng(images, await response.arrayBuffer())).buffer;
 }
 
-export async function syncPaymentDecisions(env) {
+export function syncPaymentDecisions(env) {return withSheetMutex(env,()=>syncPaymentDecisionsUnlocked(env),{paid:0});}
+async function syncPaymentDecisionsUnlocked(env) {
   const participant = await syncPaymentLane(env, 'peserta', env.REGISTRATION_PAYMENT_REVIEW_SHEET, 'I', 'J', 'K');
   const tenant = await syncPaymentLane(env, 'tenant', env.REGISTRATION_TENANT_PAYMENT_REVIEW_SHEET, 'L', 'M', 'N');
   return { paid: participant.paid + tenant.paid };

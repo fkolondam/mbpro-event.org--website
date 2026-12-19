@@ -12,5 +12,5 @@ export async function reconcileEmailSent(env){
  const expect=results.map(r=>({jobId:r.job_id,to:r.email,subject:subjects[r.notification_type]+' — '+r.registration_id,after:r.draft_created_at.replace(' ','T')+'Z',allowSubjectMatch:!r.corrected}));
  const receipt=await env.LARK_DRAFTS.readSent(expect);
  if(!receipt?.available)return;
- for(const m of receipt.matches??[])if(expect.some(e=>e.jobId===m.jobId))await db.prepare('INSERT OR IGNORE INTO registration_email_receipts(job_id,sent_at,provider_message_id) VALUES(?,?,?)').bind(m.jobId,m.sentAt,m.messageId).run();
+ for(const m of receipt.matches??[]){const e=expect.find(e=>e.jobId===m.jobId);if(!e)continue;await db.prepare('INSERT OR IGNORE INTO registration_email_receipts(job_id,sent_at,provider_message_id) VALUES(?,?,?)').bind(m.jobId,m.sentAt,m.messageId).run();await db.prepare('INSERT OR IGNORE INTO registration_email_recipient_history(job_id,recipient) VALUES(?,?)').bind(m.jobId,e.to.toLowerCase()).run();}
 }

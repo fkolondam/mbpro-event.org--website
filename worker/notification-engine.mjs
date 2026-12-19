@@ -19,6 +19,16 @@ export async function discoverNotifications(env) {
   if(!draftMode(env))return;
   const db=env.REGISTRATION_DB,cutoff=env.NOTIFICATION_BACKFILL==='all'?0:activationCutoff(env);
   const auto=env.NOTIFICATION_MODE==='lark-auto';
+  if(env.NOTIFICATION_BACKFILL==='all'){
+    await db.prepare(`INSERT OR IGNORE INTO registration_notification_direct_n04(registration_id)
+      SELECT r.id FROM registrations r JOIN registration_payments p ON p.registration_id=r.id JOIN registration_cards c ON c.registration_id=r.id
+      WHERE r.event='fespang-2026' AND p.status='paid' AND unixepoch(p.paid_at)<? AND unixepoch(c.issued_at)<? AND c.card_code IS NOT NULL AND c.voucher_code IS NOT NULL`)
+      .bind(activationCutoff(env),activationCutoff(env)).run();
+    await db.prepare(`UPDATE registration_notification_outbox SET state='cancelled',reason='historical-direct-n04'
+      WHERE notification_type='N03' AND state IN ('pending','draft_ready') AND registration_id IN (SELECT registration_id FROM registration_notification_direct_n04)
+      AND NOT EXISTS(SELECT 1 FROM registration_email_receipts e WHERE e.job_id=registration_notification_outbox.job_id)
+      AND NOT EXISTS(SELECT 1 FROM registration_auto_send_jobs a WHERE a.job_id=registration_notification_outbox.job_id)`).run();
+  }
   for(const type of ['N01','N02','N03','N04']){
     const unpaid=type==='N01'||type==='N02';
     // Manual imports need not have a session. Paid notifications still apply.
@@ -33,15 +43,19 @@ export async function discoverNotifications(env) {
       AND COALESCE(json_extract(s.transfer_json,'$.simulation'),0)=0
       AND NOT EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=r.id)
       AND r.email IS NOT NULL AND trim(r.email)<>''
-      AND (${predicate}) AND NOT EXISTS (
+      AND (${predicate}) AND (? <> 'N03' OR NOT EXISTS(SELECT 1 FROM registration_notification_direct_n04 b WHERE b.registration_id=r.id))
+      AND NOT EXISTS(SELECT 1 FROM registration_email_delivery d JOIN registration_notification_outbox prior ON prior.job_id=d.job_id WHERE prior.registration_seq=r.seq AND lower(d.recipient)=lower(r.email) AND d.state='bounce')
+      AND NOT EXISTS (
         SELECT 1 FROM registration_notification_outbox o WHERE o.registration_seq=r.seq AND o.notification_type=?
       ) ORDER BY r.seq LIMIT 100
-    `).bind(type,cutoff,type).run();
+    `).bind(type,cutoff,type,type).run();
   }
 }
 async function load(db,id){
   return db.prepare(`
     SELECT o.*,r.full_name,r.email,r.kind,r.created_at,r.status AS registration_status,
+      EXISTS(SELECT 1 FROM registration_notification_direct_n04 b WHERE b.registration_id=r.id) AS direct_n04,
+      EXISTS(SELECT 1 FROM registration_email_delivery d JOIN registration_notification_outbox prior ON prior.job_id=d.job_id WHERE prior.registration_seq=r.seq AND lower(d.recipient)=lower(r.email) AND d.state='bounce') AS bounced,
       s.transfer_json,p.status AS payment_status,p.registration_id AS proof_id,
       EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=r.id) AS payment_hold,
       p.amount_idr,p.proof_submitted_at,p.paid_at,c.event_date,c.card_code,c.voucher_code,
@@ -58,17 +72,18 @@ async function load(db,id){
 }
 export function eligibility(row){
   if(!row||['rejected','cancelled'].includes(row.registration_status))return 'cancel';
-  if(row.payment_hold)return 'wait';
+  if(row.payment_hold||row.bounced)return 'wait';
+  if(row.notification_type==='N03'&&row.direct_n04)return 'cancel';
   if(['N01','N02'].includes(row.notification_type)){
     if(!row.transfer_json||row.payment_status==='paid'||(row.notification_type==='N02'&&row.proof_id))return 'cancel';
     if(row.notification_type==='N02'&&row.n01_state!=='draft_ready')return 'wait';
     return 'ready';
   }
   if(row.payment_status!=='paid')return 'cancel';
-  if(row.notification_type==='N04'&&(!row.card_code||!row.voucher_code||!row.voucher_number||row.event_date!=='2026-12-27'||row.n03_state!=='draft_ready'))return 'wait';
+  if(row.notification_type==='N04'&&(!row.card_code||!row.voucher_code||!row.voucher_number||row.event_date!=='2026-12-27'||(!row.direct_n04&&row.n03_state!=='draft_ready')))return 'wait';
   return 'ready';
 }
-const relevant=['email','full_name','registration_status','proof_id','payment_status','transfer_json','amount_idr','proof_submitted_at','paid_at','event_date','card_code','voucher_code','voucher_number','date_reissued','n01_state','n03_state'];
+const relevant=['email','full_name','registration_status','proof_id','payment_status','transfer_json','amount_idr','proof_submitted_at','paid_at','event_date','card_code','voucher_code','voucher_number','date_reissued','n01_state','n03_state','direct_n04','bounced'];
 async function finish(db,id,attempt,from,state,reason,delay=0,draftId=null){
   await db.prepare(`UPDATE registration_notification_outbox
     SET state=?,reason=?,due_at=unixepoch()+?,lease_until=0,draft_id=COALESCE(?,draft_id),
@@ -153,7 +168,7 @@ export async function runAutomaticEmailSend(env){
  AND NOT EXISTS(SELECT 1 FROM registration_email_receipts e WHERE e.job_id=o.job_id)
  AND NOT EXISTS(SELECT 1 FROM registration_auto_send_jobs s WHERE s.job_id=o.job_id)
  AND NOT EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=o.registration_id)
- AND (o.notification_type NOT IN ('N02','N04') OR EXISTS(
+ AND (o.notification_type NOT IN ('N02','N04') OR (o.notification_type='N04' AND EXISTS(SELECT 1 FROM registration_notification_direct_n04 b WHERE b.registration_id=o.registration_id)) OR EXISTS(
  SELECT 1 FROM registration_notification_outbox n JOIN registration_email_receipts e ON e.job_id=n.job_id
  WHERE n.registration_seq=o.registration_seq AND n.notification_type=CASE o.notification_type WHEN 'N02' THEN 'N01' ELSE 'N03' END
  AND unixepoch(e.sent_at)+CASE o.notification_type WHEN 'N02' THEN 3600 ELSE 60 END<=unixepoch()))
@@ -182,6 +197,7 @@ export async function runAutomaticEmailSend(env){
     await db.prepare("UPDATE registration_auto_send_budget SET reserved=MAX(0,reserved-1) WHERE utc_day=date('now')").run();
    }else if(result?.state==='sent'&&typeof result.messageId==='string'&&result.messageId&&Number.isFinite(Date.parse(result.sentAt))){
     await db.prepare('INSERT OR IGNORE INTO registration_email_receipts(job_id,sent_at,provider_message_id) VALUES(?,?,?)').bind(id,result.sentAt,result.messageId).run();
+    await db.prepare('INSERT OR IGNORE INTO registration_email_recipient_history(job_id,recipient) VALUES(?,?)').bind(id,row.email.toLowerCase()).run();
     const receipt=await db.prepare('SELECT provider_message_id FROM registration_email_receipts WHERE job_id=?').bind(id).first();
     if(!receipt)throw Error('receipt not persisted');
     await db.prepare("UPDATE registration_auto_send_jobs SET state='sent',reason=NULL WHERE job_id=?").bind(id).run();
