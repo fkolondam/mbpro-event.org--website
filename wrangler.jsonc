@@ -16,10 +16,8 @@
   "workers_dev": true,
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "preview_urls": true,
+  "keep_vars": true,
   "vars": {
-    "NOTIFICATION_MODE": "off",
-    "NOTIFICATION_BACKFILL": "all",
-    "REGISTRATION_RECOVERY_ENABLED": "false",
     "REGISTRATION_BANK": "BCA",
     "REGISTRATION_BANK_ACCOUNT": "0020306416",
     "REGISTRATION_BANK_HOLDER": "PT MEOW PROJECT EVENT MANAGEMENT"
