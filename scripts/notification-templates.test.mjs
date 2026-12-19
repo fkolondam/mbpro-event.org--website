@@ -6,7 +6,10 @@ const resumeUrl='https://mbpro-event.org/api/fespang/v1/registrations/resume#UJI
 const logo='https://mbpro-event.org/assets/fespang-2026/fespang-notification-logo.png';
 for(const type of ['N01','N02','N03','N04'])test(type+' white template, signature and logo',()=>{
  const m=notificationTemplate(type,row,{resumeUrl});
- assert.match(m.html,/<h1 /);
+ assert.match(m.html,/<h1 align="left"/);
+ assert.doesNotMatch(m.html,/<(?:table|td|th|tr)\b|text-align:center|align="center"/i);
+ assert.match(m.html,/<span[^>]+>Nomor pendaftaran<\/span><br><strong/);
+ for (const tag of m.html.matchAll(/<(?:p|h1|h2)\s[^>]*>/g)) assert.match(tag[0],/align="left"/);
  assert.ok(m.html.includes('FESTIVAL PANGAN INDONESIA 2026'));
  assert.doesNotMatch(m.html + m.text,/Festival Pangan Lokal Bogor/i);
  if (['N01','N03'].includes(type)) assert.ok(m.text.includes('Festival Pangan Indonesia 2026'));
