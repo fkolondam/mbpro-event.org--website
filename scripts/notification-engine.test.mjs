@@ -95,7 +95,7 @@ test('historical backfill uses latest state including proof received, once per s
 });
 test('date correction retains identifiers, Drive file IDs, previous mail and unaffected documents',()=>{
  const db=new DatabaseSync(':memory:');
- for(const f of readdirSync(dir).filter(x=>x.endsWith('.sql')&&!x.startsWith('0017')).sort())db.exec(readFileSync(new URL(f,dir),'utf8'));
+ for(const f of readdirSync(dir).filter(x=>x.endsWith('.sql')&&!x.startsWith('0017')&&!x.startsWith('0018')).sort())db.exec(readFileSync(new URL(f,dir),'utf8'));
  add(db,'FSP-T-00007',new Date().toISOString(),'tenant');pay(db,'FSP-T-00007');
  db.exec("UPDATE registration_cards SET event_date='2026-12-20',mail_message_id='old-mail' WHERE registration_id='FSP-T-00007'");
  db.exec("INSERT INTO registration_drive_exports(registration_id,attachment_type,object_key,drive_file_id,exported_at) VALUES ('FSP-T-00007','card','card','drive-card',CURRENT_TIMESTAMP),('FSP-T-00007','voucher','voucher','drive-voucher',CURRENT_TIMESTAMP)");

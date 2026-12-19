@@ -54,6 +54,8 @@ async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn,
     JOIN registration_sheet_exports e ON e.registration_seq = r.seq AND e.destination = ? AND e.payment_exported = 1
     LEFT JOIN registration_sheet_rows s ON s.registration_seq = r.seq AND s.destination = e.destination
     WHERE p.status = 'pending_payment_verification' AND r.kind = ? AND r.status <> 'cancelled'
+      AND NOT EXISTS(SELECT 1 FROM registration_payment_proof_audit a WHERE a.registration_id=r.id AND a.sheet_reset_at IS NULL)
+      AND NOT EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=r.id)
     ORDER BY p.last_checked_at, r.seq LIMIT 50
   `).bind(destination, kind).all();
   if (!jobs.length) return { paid: 0 };
@@ -82,6 +84,7 @@ async function syncPaymentLane(env, kind, reviewSheet, idColumn, decisionColumn,
         UPDATE registration_payments SET status = 'paid', paid_at = CURRENT_TIMESTAMP
         WHERE registration_id = ? AND status = 'pending_payment_verification'
           AND EXISTS (SELECT 1 FROM registrations r WHERE r.id=registration_payments.registration_id AND r.status <> 'cancelled')
+          AND NOT EXISTS(SELECT 1 FROM registration_payment_proof_audit a WHERE a.registration_id=registration_payments.registration_id AND a.sheet_reset_at IS NULL)
       `).bind(job.registration_id).run();
       paid += updated.meta?.changes ?? updated.changes ?? 0;
     } else {
@@ -97,3 +100,4 @@ export async function paymentStatusTokenHash(token) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
+

@@ -247,3 +247,30 @@ export async function purgeExpiredDocuments(env, now = Date.now()) {
   return { deleted, failed };
 }
 
+
+export async function purgeRejectedProofs(env, now=Date.now()) {
+  const cutoff=documentCutoff(env);
+  if(cutoff===null||now<attachmentCutoff(cutoff,'payment'))return;
+  const db=env.REGISTRATION_DB;
+  const {results}=await db.prepare('SELECT * FROM registration_payment_proof_audit WHERE deleted_at IS NULL ORDER BY audit_id LIMIT 10').all();
+  let token;
+  for(const a of results){
+    try {
+      if(a.drive_file_id){
+        if(!validId.test(a.drive_file_id)||!validId.test(a.folder_id??''))throw Error('invalid archive identity');
+        token??=await googleAccessToken({...env,GOOGLE_OAUTH_REFRESH_TOKEN:env.GOOGLE_DRIVE_REFRESH_TOKEN});
+        const url=api+'/files/'+a.drive_file_id+'?supportsAllDrives=true';
+        const metadata=await request(url+'&fields=parents,appProperties',token);
+        if(metadata.status!==404){
+          if(!metadata.ok)throw Error('archive metadata unavailable');
+          const m=await metadata.json();
+          if(!m.parents?.includes(a.folder_id)||m.appProperties?.registrationId!==a.registration_id||m.appProperties?.attachmentType!=='payment')throw Error('archive identity mismatch');
+          const deleted=await request(url,token,{method:'DELETE'});
+          if(!deleted.ok&&deleted.status!==404)throw Error('archive cleanup pending');
+        }
+      }
+      await env.REGISTRATION_DOCUMENTS.delete(a.proof_key);
+      await db.prepare('UPDATE registration_payment_proof_audit SET deleted_at=? WHERE audit_id=?').bind(new Date(now).toISOString(),a.audit_id).run();
+    }catch{console.warn('Rejected proof retention cleanup pending');}
+  }
+}
