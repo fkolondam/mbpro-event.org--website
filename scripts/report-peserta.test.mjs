@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amountFor, summarize, buildReportLayout, sheetReportFormulas } from '../worker/report-peserta.mjs';
+import { amountFor, summarize, buildReportLayout, sheetReportFormulas, amountAudit } from '../worker/report-peserta.mjs';
 function grid(kind,items){const t=kind==='tenant',[p,i,id,d,a]=t?[8,9,11,12,13]:[6,7,8,9,10],h=[];h[i]='Status Awal';h[id]='Nomor Pendaftaran';h[d]='Status Pembayaran';h[a]='Verifikasi Admin';return [h,...items.map(([reg,paid,proof])=>{const r=[];r[id]=reg;r[p]=proof?'link':'';r[i]=paid?'Terverifikasi':proof?'Dalam Verifikasi':'Menunggu pembayaran';r[d]=paid?'Sudah Bayar':'Belum dicek';r[a]=paid?'Disetujui':'Belum dicek';return r;})];}
 test('historic quote/payment basis, simulation not used as a fee',()=>{assert.equal(amountFor({payment_amount:200000,quote_amount:100000},300000),200000);assert.equal(amountFor({quote_amount:123000},200000),123000);assert.equal(amountFor({quote_amount:100,simulation:true},200000),200000);assert.equal(amountFor({},0),null);});
 for(const kind of ['tenant','peserta'])test(kind+' active payment categories reconcile and invalid contacts, duplicate IDs detected',()=>{
@@ -21,3 +21,5 @@ test('live source formulas use exact status categories, dynamic headers, and no 
  const h=[];h[9]='Status Awal';h[11]='Nomor Pendaftaran';h[24]='Nominal Pendaftaran';h[21]='Status Email';h[22]='Validitas Email';const f=sheetReportFormulas({sheet:'TENNANT',kind:'tenant'},[h],200000,'H');
  assert.match(f[20],/TENNANT.*Terverifikasi/);assert.match(f[21],/Dalam Verifikasi/);assert.doesNotMatch(f[21],/Menunggu Pembayaran/);assert.match(f[22],/Menunggu Pembayaran/);assert.doesNotMatch(f[22],/Dalam Verifikasi/);assert.match(f[35],/Y2:Y/);assert.match(f[36],/200000/);assert.match(f[37],/200000/);assert.match(f[58],/Gagal terkirim/);assert.match(f[89],/A2:A/);assert.equal(f[17],undefined);assert.equal(f[29],undefined);assert.equal(f[66],undefined);
 });
+
+test('nominal audit detects mismatches without changing source figures',()=>{const grid=[['Nomor Pendaftaran','Nominal Pendaftaran'],['A',400000],['B',200000]];assert.deepEqual(amountAudit([{id:'A',sheet_row:2,payment_status:'paid',payment_amount:200000},{id:'B',sheet_row:3,payment_status:'paid',payment_amount:200000}],grid),[{id:'A',db:200000,sheet:400000}]);});
