@@ -1,3 +1,4 @@
+import { syncReportPeserta } from './report-peserta.mjs';
 import { syncFinalSheetStatus } from './final-sheet-status.mjs';
 import { runSheetMaintenance } from './sheet-maintenance.mjs';
 import { monitorEmailDelivery } from './email-delivery-monitor.mjs';
@@ -103,6 +104,7 @@ export default {
         await reconcileEmailSent(env).catch(() => console.warn('Sent email reconciliation pending'));
         await monitorEmailDelivery(env).catch(() => console.warn('Delivery status reconciliation pending'));
         await syncEmailStatusSheets(env).catch(() => console.warn('Email status sheet sync pending'));
+        await syncReportPeserta(env).catch(() => console.warn('Registration report sync pending'));
       }
       return;
     }
