@@ -1,7 +1,9 @@
 import { googleAccessToken } from './google-oauth.mjs';
 import { sheetTargets } from './sheets.mjs';
 const statusLabels=Array.from({length:5},(_,n)=>'Email terkirim '+n+'/4');
-const validityLabels=['Belum diuji','Tidak ada alamat','Format tidak valid','Terkirim — penerimaan belum terkonfirmasi','Gagal terkirim (bounce)','Terverifikasi manual'];
+const invalidLabel='Email tidak diisi/tidak valid';
+const oldInvalidLabels=['Tidak ada alamat','Format tidak valid'];
+const validityLabels=['Belum diuji',invalidLabel,'Terkirim — penerimaan belum terkonfirmasi','Gagal terkirim (bounce)','Terverifikasi manual'];
 const norm=x=>String(x??'').trim().toLowerCase().replace(/\s+/g,' ');
 const col=i=>{let s='';for(let n=i+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;};
 const quote=x=>"'"+x.replace(/'/g,"''")+"'";
@@ -36,6 +38,9 @@ async function layout(token,target,grid,properties){
   requests.push(...[statusLabels,validityLabels].map((labels,i)=>({setDataValidation:{range:{sheetId:properties.sheetId,startRowIndex:1,endRowIndex:properties.gridProperties.rowCount,startColumnIndex:p.status+i,endColumnIndex:p.status+i+1},rule:{condition:{type:'ONE_OF_LIST',values:labels.map(userEnteredValue=>({userEnteredValue}))},strict:true,showCustomUi:true}}})));
   await api(token,target.spreadsheetId,':batchUpdate',{requests});
   grid=await rows(token,target);p=planEmailColumns(grid,target.kind);
+ }else{
+  // Reconcile the existing validity dropdown without moving any columns.
+  await api(token,target.spreadsheetId,':batchUpdate',{requests:[{setDataValidation:{range:{sheetId:properties.sheetId,startRowIndex:1,endRowIndex:properties.gridProperties.rowCount,startColumnIndex:p.validity,endColumnIndex:p.validity+1},rule:{condition:{type:'ONE_OF_LIST',values:validityLabels.map(userEnteredValue=>({userEnteredValue}))},strict:true,showCustomUi:true}}}]});
  }
  return {grid,p};
 }
@@ -43,7 +48,21 @@ async function reference(token,id,props){
  const target={spreadsheetId:id,sheet:props.title};const grid=await rows(token,target);const header=grid[0]??[];
  for(const [label,list] of [['Status Email',statusLabels],['Validitas Email',validityLabels]]){
   let index=header.findIndex(h=>norm(h)===norm(label));
-  if(index!==-1)continue; // Never overwrite an existing reference column.
+  if(index!==-1){
+   // Only migrate the exact labels previously created by this integration.
+   if(label==='Validitas Email'){
+    const old=grid.map((row,i)=>i>0&&oldInvalidLabels.includes(row[index])?i:-1).filter(i=>i>=0);
+    const present=grid.some((row,i)=>i>0&&row[index]===invalidLabel);
+    const req=old.map((i,n)=>({updateCells:{start:{sheetId:props.sheetId,rowIndex:i,columnIndex:index},rows:[{values:[!present&&n===0?{userEnteredValue:{stringValue:invalidLabel}}:{}]}],fields:'userEnteredValue'}}));
+    if(!present&&!old.length){
+     const i=grid.findIndex((row,i)=>i>0&&!row[index]);
+     if(i===-1)throw Error('No available validity reference cell');
+     req.push({updateCells:{start:{sheetId:props.sheetId,rowIndex:i,columnIndex:index},rows:[{values:[{userEnteredValue:{stringValue:invalidLabel}}]}],fields:'userEnteredValue'}});
+    }
+    if(req.length)await api(token,id,':batchUpdate',{requests:req});
+   }
+   continue;
+  }
   index=Math.max(header.length,...grid.map(r=>r.length));
   const req=[];if(index>=props.gridProperties.columnCount)req.push({appendDimension:{sheetId:props.sheetId,dimension:'COLUMNS',length:1+index-props.gridProperties.columnCount}});
   req.push({updateCells:{start:{sheetId:props.sheetId,rowIndex:0,columnIndex:index},rows:[label,...list].map(stringValue=>({values:[{userEnteredValue:{stringValue}}]})),fields:'userEnteredValue'}});
@@ -54,10 +73,11 @@ async function reference(token,id,props){
 // Preserve manual higher progress or manual validity/bounce decisions.
 export function emailCells(row,currentStatus,currentValidity){
  const count=Math.min(4,Number(row.sent_count)||0);
- const manual=statusLabels.indexOf(currentStatus);
+ const valid=validEmail(row.email);
+ const manual=valid?statusLabels.indexOf(currentStatus):0;
  const status=statusLabels[Math.max(count,manual,0)];
- const inferred=!row.email?'Tidak ada alamat':!validEmail(row.email)?'Format tidak valid':Math.max(count,manual)>0?'Terkirim — penerimaan belum terkonfirmasi':'Belum diuji';
- const validity=(!currentValidity||['Belum diuji','Tidak ada alamat','Format tidak valid'].includes(currentValidity))?inferred:currentValidity;
+ const inferred=!valid?invalidLabel:Math.max(count,manual)>0?'Terkirim — penerimaan belum terkonfirmasi':'Belum diuji';
+ const validity=!valid?invalidLabel:(!currentValidity||['Belum diuji',invalidLabel,...oldInvalidLabels].includes(currentValidity))?inferred:currentValidity;
  return {status,validity};
 }
 export async function syncEmailStatusSheets(env){
@@ -73,7 +93,7 @@ export async function syncEmailStatusSheets(env){
   const props=metadata.get(target.spreadsheetId).find(s=>s.title===target.sheet);if(!props)continue;
   const {grid,p}=await layout(token,target,await rows(token,target),props);
   const destination=target.spreadsheetId+':'+target.sheet;
-  await db.prepare('INSERT INTO registration_sheet_notification_layout(destination,status_column,validity_column,waiver) VALUES(?,?,?,?) ON CONFLICT(destination) DO UPDATE SET status_column=excluded.status_column,validity_column=excluded.validity_column,waiver=excluded.waiver,updated_at=CURRENT_TIMESTAMP').bind(destination,col(p.status),col(p.validity),p.waiver??null).run();
+
   const {results}=await db.prepare(`SELECT r.id,r.email,s.sheet_row,
    (SELECT COUNT(DISTINCT o.notification_type) FROM registration_notification_outbox o JOIN registration_email_receipts e ON e.job_id=o.job_id WHERE o.registration_seq=r.seq) sent_count
    FROM registrations r JOIN registration_sheet_rows s ON s.registration_seq=r.seq AND s.destination=?
@@ -85,6 +105,15 @@ export async function syncEmailStatusSheets(env){
    if(validity!==current[p.validity])changes.push({range:quote(target.sheet)+'!'+col(p.validity)+r.sheet_row,values:[[validity]]});
   }
   if(changes.length)await api(token,target.spreadsheetId,'/values:batchUpdate',{valueInputOption:'RAW',data:changes});
+  const verified=changes.length?await rows(token,target):grid;
+  for(const r of results){
+   if(validEmail(r.email))continue;
+   const current=verified[r.sheet_row-1]??[];
+   if(current[idIndex]!==r.id)throw Error('Invalid email row identity mismatch');
+   const expected=emailCells(r,current[p.status],current[p.validity]);
+   if(current[p.status]!==expected.status||current[p.validity]!==expected.validity)throw Error('Invalid email status not verified');
+  }
+  await db.prepare('INSERT INTO registration_sheet_notification_layout(destination,status_column,validity_column,waiver) VALUES(?,?,?,?) ON CONFLICT(destination) DO UPDATE SET status_column=excluded.status_column,validity_column=excluded.validity_column,waiver=excluded.waiver,updated_at=CURRENT_TIMESTAMP').bind(destination,col(p.status),col(p.validity),p.waiver??null).run();
  }
 }
 // Clear only the old payment cells and two review cells, after exact ID match.
