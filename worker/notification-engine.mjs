@@ -10,7 +10,7 @@ export function activationCutoff(env) {
 }
 export function draftMode(env) {
   const cap=Number(env.NOTIFICATION_DAILY_LIMIT);
-  return env.REGISTRATION_LIVE==='true'&&env.NOTIFICATION_MODE==='lark-draft'&&
+  return env.REGISTRATION_LIVE==='true'&&['lark-draft','lark-auto'].includes(env.NOTIFICATION_MODE)&&
     env.REGISTRATION_RECOVERY_ENABLED==='true'&&activationCutoff(env)!==null&&
     Number.isSafeInteger(cap)&&cap>0&&cap<=1000&&typeof env.LARK_DRAFTS?.createDraft==='function'&&
     Date.parse(env.REGISTRATION_RECOVERY_EXPIRES_AT??'')>Date.now();
@@ -18,10 +18,11 @@ export function draftMode(env) {
 export async function discoverNotifications(env) {
   if(!draftMode(env))return;
   const db=env.REGISTRATION_DB,cutoff=env.NOTIFICATION_BACKFILL==='all'?0:activationCutoff(env);
+  const auto=env.NOTIFICATION_MODE==='lark-auto';
   for(const type of ['N01','N02','N03','N04']){
     const unpaid=type==='N01'||type==='N02';
     // Manual imports need not have a session. Paid notifications still apply.
-    const predicate=type==='N01'?"s.registration_id IS NOT NULL AND (p.registration_id IS NULL OR p.status='pending_payment_verification')":type==='N02'?"s.registration_id IS NOT NULL AND p.registration_id IS NULL AND EXISTS(SELECT 1 FROM registration_notification_outbox n WHERE n.registration_seq=r.seq AND n.notification_type='N01' AND n.state='draft_ready' AND unixepoch(n.draft_created_at)+3600<=unixepoch())":"p.status='paid'"+(type==='N04'?" AND c.card_code IS NOT NULL AND c.voucher_code IS NOT NULL":"");
+    const predicate=type==='N01'?"s.registration_id IS NOT NULL AND (p.registration_id IS NULL OR p.status='pending_payment_verification')":type==='N02'&&auto?"s.registration_id IS NOT NULL AND p.registration_id IS NULL AND EXISTS(SELECT 1 FROM registration_notification_outbox n JOIN registration_email_receipts e ON e.job_id=n.job_id WHERE n.registration_seq=r.seq AND n.notification_type='N01' AND unixepoch(e.sent_at)+3600<=unixepoch())":type==='N02'?"s.registration_id IS NOT NULL AND p.registration_id IS NULL AND EXISTS(SELECT 1 FROM registration_notification_outbox n WHERE n.registration_seq=r.seq AND n.notification_type='N01' AND n.state='draft_ready' AND unixepoch(n.draft_created_at)+3600<=unixepoch())":"p.status='paid'"+(type==='N04'?" AND c.card_code IS NOT NULL AND c.voucher_code IS NOT NULL":"");
     await db.prepare(`
       INSERT OR IGNORE INTO registration_notification_outbox(job_id,registration_id,registration_seq,notification_type,due_at)
       SELECT lower(hex(randomblob(16))),r.id,r.seq,?,unixepoch()
@@ -105,7 +106,7 @@ export async function processNotification(env,id,render){
       WHERE job_id=? AND attempts=? AND state='preparing' AND lease_until>unixepoch()`).bind(id,attempt).run();
     if(!changed(dispatch))return;
     state='dispatching';
-    // Only create a draft. Never call the mail send API. Ambiguous writes require review.
+    // Final dispatch is handled by the independent automatic send ledger.
     const response=row.reason==='invalid-proof-replace'&&row.draft_id
       ?await env.LARK_DRAFTS.replaceDraft({jobId:id,type:row.notification_type,mail,draftId:row.draft_id})
       :await env.LARK_DRAFTS.createDraft({jobId:id,type:row.notification_type,mail});
@@ -123,7 +124,7 @@ export async function runNotificationDrafts(env,render){
   await db.prepare("UPDATE registration_notification_outbox SET state='pending',reason=CASE WHEN reason='invalid-proof-replace' THEN reason ELSE 'preparation-lease-expired' END WHERE state='preparing' AND lease_until<=unixepoch()").run();
   // Keep the existing draft for humans to inspect; do not delete or send it.
   await db.prepare(`UPDATE registration_notification_outbox SET state='review',reason='payment-proof-now-present'
-    WHERE state='draft_ready' AND notification_type IN ('N01','N02') AND EXISTS
+    WHERE state='draft_ready' AND notification_type IN ('N01','N02') AND NOT EXISTS(SELECT 1 FROM registration_email_receipts e WHERE e.job_id=registration_notification_outbox.job_id) AND EXISTS
     (SELECT 1 FROM registration_payments p WHERE p.registration_id=registration_notification_outbox.registration_id AND (p.status='paid' OR registration_notification_outbox.notification_type='N02' OR registration_notification_outbox.reason IS NULL))`).run();
   await discoverNotifications(env);
   const {results}=await db.prepare(`SELECT job_id FROM registration_notification_outbox
@@ -133,3 +134,59 @@ export async function runNotificationDrafts(env,render){
   for(const {job_id} of results)await processNotification(env,job_id,render);
 }
 
+
+// Automatic mode keeps the prior draft pipeline but sends without a staff click.
+// Only one send per minute, with a separate daily send budget.
+const autoSubjects={N01:'Pendaftaran FESPANG 2026 berhasil',N02:'Pengingat pembayaran pendaftaran FESPANG 2026',N03:'Pembayaran Anda berhasil diverifikasi',N04:'Kartu Pendaftaran dan Voucher Undian FESPANG 2026'};
+export function automaticMode(env){
+ return draftMode(env)&&env.NOTIFICATION_MODE==='lark-auto'&&typeof env.LARK_DRAFTS?.sendDraft==='function'&&typeof env.LARK_DRAFTS?.sendCapability==='function';
+}
+export async function runAutomaticEmailSend(env){
+ if(!automaticMode(env))return;
+ const db=env.REGISTRATION_DB;
+ let capability;try{capability=await env.LARK_DRAFTS.sendCapability();}catch{return;}
+ if(!capability?.available||!capability?.enabled)return;
+ // A prior unknown send remains blocked; Sent reconciliation can still confirm it later.
+ await db.prepare("UPDATE registration_auto_send_jobs SET state='sent',reason=NULL WHERE state<>'sent' AND EXISTS(SELECT 1 FROM registration_email_receipts e WHERE e.job_id=registration_auto_send_jobs.job_id)").run();
+ const candidates=await db.prepare(`SELECT o.job_id FROM registration_notification_outbox o
+ WHERE o.state='draft_ready' AND o.draft_id IS NOT NULL AND o.due_at<=unixepoch()
+ AND NOT EXISTS(SELECT 1 FROM registration_email_receipts e WHERE e.job_id=o.job_id)
+ AND NOT EXISTS(SELECT 1 FROM registration_auto_send_jobs s WHERE s.job_id=o.job_id)
+ AND NOT EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=o.registration_id)
+ AND (o.notification_type NOT IN ('N02','N04') OR EXISTS(
+ SELECT 1 FROM registration_notification_outbox n JOIN registration_email_receipts e ON e.job_id=n.job_id
+ WHERE n.registration_seq=o.registration_seq AND n.notification_type=CASE o.notification_type WHEN 'N02' THEN 'N01' ELSE 'N03' END
+ AND unixepoch(e.sent_at)+CASE o.notification_type WHEN 'N02' THEN 3600 ELSE 60 END<=unixepoch()))
+ ORDER BY CASE o.notification_type WHEN 'N01' THEN 0 WHEN 'N03' THEN 1 WHEN 'N04' THEN 2 ELSE 3 END,o.due_at,o.job_id LIMIT 10`).all();
+ for(const {job_id:id} of candidates.results){
+  const row=await load(db,id);
+  if(row?.state!=='draft_ready'||eligibility(row)!=='ready'||!/^[^\s@<>\x00-\x1f]+@[^\s@<>\x00-\x1f]+\.[^\s@<>\x00-\x1f]+$/.test(row.email??''))continue;
+  if(row.notification_type==='N01'&&Boolean(row.proof_id)!==(row.reason==='proof-received'))continue;
+  const claim=await db.prepare(`INSERT OR IGNORE INTO registration_auto_send_jobs(job_id,state)
+  SELECT ?, 'attempting' WHERE NOT EXISTS(SELECT 1 FROM registration_auto_send_jobs WHERE unixepoch(attempted_at)>unixepoch()-60)
+  AND NOT EXISTS(SELECT 1 FROM registration_email_receipts WHERE job_id=?) RETURNING job_id`).bind(id,id).first();
+  if(!claim)return;
+  const cap=Number(env.NOTIFICATION_DAILY_LIMIT);
+  const reserved=await db.prepare(`INSERT INTO registration_auto_send_budget(utc_day,reserved) VALUES(date('now'),1)
+   ON CONFLICT(utc_day) DO UPDATE SET reserved=reserved+1 WHERE reserved<?`).bind(cap).run();
+  if(!changed(reserved)){await db.prepare("DELETE FROM registration_auto_send_jobs WHERE job_id=? AND state='attempting'").bind(id).run();return;}
+  const fresh=await load(db,id);
+  if(fresh?.state!=='draft_ready'||fresh.draft_id!==row.draft_id||eligibility(fresh)!=='ready'||relevant.some(k=>fresh[k]!==row[k])){
+    await db.prepare("UPDATE registration_auto_send_jobs SET state='review',reason='changed-before-send' WHERE job_id=?").bind(id).run();return;
+  }
+  const attachments=row.notification_type==='N04'?['Kartu-'+row.registration_id+'.png','Voucher-'+row.voucher_number+'.png']:[];
+  try{
+   const result=await env.LARK_DRAFTS.sendDraft({jobId:id,draftId:row.draft_id,to:row.email,subject:autoSubjects[row.notification_type]+' — '+row.registration_id,type:row.notification_type,attachments});
+   if(result?.state==='unavailable'){
+    await db.prepare("DELETE FROM registration_auto_send_jobs WHERE job_id=? AND state='attempting'").bind(id).run();
+    await db.prepare("UPDATE registration_auto_send_budget SET reserved=MAX(0,reserved-1) WHERE utc_day=date('now')").run();
+   }else if(result?.state==='sent'&&typeof result.messageId==='string'&&result.messageId&&Number.isFinite(Date.parse(result.sentAt))){
+    await db.prepare('INSERT OR IGNORE INTO registration_email_receipts(job_id,sent_at,provider_message_id) VALUES(?,?,?)').bind(id,result.sentAt,result.messageId).run();
+    const receipt=await db.prepare('SELECT provider_message_id FROM registration_email_receipts WHERE job_id=?').bind(id).first();
+    if(!receipt)throw Error('receipt not persisted');
+    await db.prepare("UPDATE registration_auto_send_jobs SET state='sent',reason=NULL WHERE job_id=?").bind(id).run();
+   }else await db.prepare("UPDATE registration_auto_send_jobs SET state='review',reason=? WHERE job_id=?").bind(String(result?.reason??'send-unconfirmed').slice(0,80),id).run();
+  }catch{await db.prepare("UPDATE registration_auto_send_jobs SET state='review',reason='send-unconfirmed' WHERE job_id=?").bind(id).run();}
+  return;
+ }
+}
