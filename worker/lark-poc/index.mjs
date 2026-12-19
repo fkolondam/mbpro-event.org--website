@@ -16,15 +16,24 @@ const configured=env=>Boolean(env.LARK_APP_ID && env.LARK_APP_SECRET && env.LARK
 const cookie=(v,age)=>'__Host-lark_oauth='+v+'; Path=/; Max-Age='+age+'; Secure; HttpOnly; SameSite=Lax';
 const findCookie=req=>(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-lark_oauth='))?.slice(18)||'';
 const go=(location,extra={})=>response('',303,{Location:location,...extra});
+class OAuthError extends Error { constructor(stage,http=0,provider=0){super(stage);this.stage=stage;this.http=Number.isInteger(http)?http:0;this.provider=Number.isInteger(provider)?provider:0;} }
+const oauthFail=(stage,http=0,provider=0)=>go('/oauth/lark/error?'+new URLSearchParams({stage,http:String(http),provider:String(provider)}),{'Set-Cookie':cookie('',0)});
 async function tokenRequest(env,code,verifier){
  const r=await fetch('https://open.larksuite.com/open-apis/authen/v2/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grant_type:'authorization_code',client_id:env.LARK_APP_ID,client_secret:env.LARK_APP_SECRET,code,redirect_uri:REDIRECT,code_verifier:verifier}),redirect:'error'});
- const result=await r.json();if(!r.ok||result.code!==0||!result.access_token||!result.refresh_token)throw Error('token');return result;
+ let result;try{result=await r.json();}catch{throw new OAuthError('token-response',r.status);}
+ if(!r.ok||Number(result.code)!==0)throw new OAuthError('token-rejected',r.status,Number(result.code));
+ if(!result.access_token||!result.refresh_token)throw new OAuthError('token-fields-missing',r.status);
+ return result;
 }
-async function profile(t){const r=await fetch('https://open.larksuite.com/open-apis/mail/v1/user_mailboxes/me/profile',{headers:{Authorization:'Bearer '+t},redirect:'error'});const j=await r.json();if(!r.ok||j.code!==0)throw Error('profile');return j.data?.primary_email_address?.toLowerCase();}
+async function profile(t){const r=await fetch('https://open.larksuite.com/open-apis/mail/v1/user_mailboxes/me/profile',{headers:{Authorization:'Bearer '+t},redirect:'error'});let j;try{j=await r.json();}catch{throw new OAuthError('profile-response',r.status);}
+ if(!r.ok||Number(j.code)!==0)throw new OAuthError('profile-rejected',r.status,Number(j.code));
+ if(typeof j.data?.primary_email_address!=='string')throw new OAuthError('profile-fields-missing',r.status);
+ return j.data.primary_email_address.toLowerCase();}
 export default{async fetch(req,env){
  const u=new URL(req.url);if(u.origin!==ORIGIN)return response('Not found',404);
  if(u.pathname==='/health'&&req.method==='GET')return response('FESPANG Lark POC: '+(configured(env)?'configured':'secrets pending')+'; no sending or registration bindings');
  if(!configured(env))return response('OAuth configuration pending',503);
+ let stage='request';
  try{
   if(u.pathname==='/oauth/lark/start'&&req.method==='GET')return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>FESPANG Lark OAuth</title><h1>Otorisasi mailbox FESPANG</h1><p>Masukkan setup key yang Anda simpan sendiri. Tidak ada email yang akan dikirim.</p><form method="post" action="/oauth/lark/start"><label>Setup key <input type="password" name="key" required autocomplete="off"></label><button>Mulai otorisasi</button></form></html>',200,{'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin'});
   if(u.pathname==='/oauth/lark/start'&&req.method==='POST'){
@@ -40,19 +49,31 @@ export default{async fetch(req,env){
    return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>Lanjutkan otorisasi Lark</title><h1>Setup key diterima</h1><p>Lanjutkan ke Lark untuk masuk sebagai akun Informasi FESPANG dan menyetujui akses. Tautan berlaku 10 menit.</p><p><a rel="noreferrer" href="'+href+'">Lanjutkan ke Lark</a></p></html>',200,{'Content-Type':'text/html; charset=utf-8','Set-Cookie':cookie(state,600)});
   }
   if(u.pathname==='/oauth/lark/callback'&&req.method==='GET'){
+   stage='callback-state';
    const state=u.searchParams.get('state')||'',code=u.searchParams.get('code')||'';
-   if(!/^[A-Za-z0-9_-]{43}$/.test(state)||!code||code.length>4096||!await same(state,findCookie(req)))return response('Invalid OAuth callback',400,{'Set-Cookie':cookie('',0)});
+   if(!/^[A-Za-z0-9_-]{43}$/.test(state)||!code||code.length>4096||!await same(state,findCookie(req)))return oauthFail('callback-state');
+   stage='state-consume';
    const row=await env.LARK_POC_DB.prepare('DELETE FROM oauth_attempts WHERE state_hash=? AND expires_at>=? RETURNING sealed_verifier').bind(url64(await hash(state)),Math.floor(Date.now()/1000)).first();
-   if(!row)return response('Expired or used OAuth attempt',400,{'Set-Cookie':cookie('',0)});
-   const t=await tokenRequest(env,code,await unseal(env.LARK_TOKEN_KEY,row.sealed_verifier));
-   if(await profile(t.access_token)!==MAILBOX)return response('Wrong mailbox; authorization not stored',403,{'Set-Cookie':cookie('',0)});
+   if(!row)return oauthFail('state-expired');
+   stage='verifier-decrypt';
+   const verifier=await unseal(env.LARK_TOKEN_KEY,row.sealed_verifier);
+   stage='token-exchange';
+   const t=await tokenRequest(env,code,verifier);
+   stage='mailbox-profile';
+   if(await profile(t.access_token)!==MAILBOX)return oauthFail('mailbox-mismatch');
    const scope=new Set(String(t.scope||'').split(/\s+/));
-   if(SCOPE.split(' ').some(s=>!scope.has(s))||scope.has('mail:user_mailbox.message:send'))return response('Unexpected OAuth permissions; authorization not stored',403,{'Set-Cookie':cookie('',0)});
+   if(SCOPE.split(' ').some(s=>!scope.has(s))||scope.has('mail:user_mailbox.message:send'))return oauthFail('scope-mismatch');
+   stage='token-persist';
    const payload=JSON.stringify({access_token:t.access_token,refresh_token:t.refresh_token,expires_at:Date.now()+1000*Number(t.expires_in||0),refresh_expires_at:Date.now()+1000*Number(t.refresh_token_expires_in||0),scope:t.scope});
    await env.LARK_POC_DB.prepare('INSERT INTO oauth_mailbox VALUES(1,?,?,?)').bind(MAILBOX,await seal(env.LARK_TOKEN_KEY,payload),Date.now()).run();
    return go('/oauth/lark/complete',{'Set-Cookie':cookie('',0)});
   }
+  if(u.pathname==='/oauth/lark/error'&&req.method==='GET'){
+   const stage=u.searchParams.get('stage')||'',http=u.searchParams.get('http')||'0',provider=u.searchParams.get('provider')||'0';
+   if(!/^[a-z-]{1,32}$/.test(stage)||!/^\d{1,3}$/.test(http)||!/^\d{1,10}$/.test(provider))return response('Invalid diagnostic',400);
+   return response('OAuth belum tersimpan. Tahap: '+stage+'; HTTP: '+http+'; Lark code: '+provider+'. Mulai otorisasi baru. Jangan bagikan credential.',400);
+  }
   if(u.pathname==='/oauth/lark/complete'&&req.method==='GET')return response((await env.LARK_POC_DB.prepare('SELECT id FROM oauth_mailbox WHERE id=1').first())?'Mailbox verified and encrypted OAuth credentials stored. No email sent.':'No authorization stored.');
   return response('Not found',404);
- }catch{return response('Operation failed safely; no credential details exposed. Restart authorization if necessary.',500,{'Set-Cookie':cookie('',0)});}
+ }catch(e){if(u.pathname==='/oauth/lark/callback')return e instanceof OAuthError?oauthFail(e.stage,e.http,e.provider):oauthFail(stage);return response('Operation failed safely; no credential details exposed. Restart authorization if necessary.',500,{'Set-Cookie':cookie('',0)});}
 }};
