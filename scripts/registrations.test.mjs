@@ -34,6 +34,9 @@ function environment() {
   sqlite.exec(readFileSync(new URL('../migrations/0012_issue_tenant_batch_vouchers.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0013_rendered_card_exports.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0014_event_date_preserve_issued_cards.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0015_registration_notifications.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0016_registration_recovery_sessions.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0017_reissue_event_date.sql', import.meta.url), 'utf8'));
   const files = new Map();
   return {
     sqlite, files,
@@ -843,3 +846,4 @@ test('participant correction clears only its own sheet and document records and 
   assert.equal(env.sqlite.prepare('SELECT count(*) AS n FROM registrations WHERE kind=?').get('tenant').n,1);
   assert.equal((await saveRegistration(env,validatePreviewRegistration(fixture()))).registrationNumber,'FSP-P-00001');
 });
+
