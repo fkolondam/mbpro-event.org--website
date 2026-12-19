@@ -1,6 +1,6 @@
 import { reconcileEmailSent } from './email-sent-reconciliation.mjs';
 import { resetRejectedProofSheets, syncEmailStatusSheets } from './email-sheet-status.mjs';
-import { runNotificationDrafts } from './notification-engine.mjs';
+import { runNotificationDrafts, runAutomaticEmailSend } from './notification-engine.mjs';
 import { recoveryEndpoint } from './registration-recovery.mjs';
 import { deleteUnverifiedParticipant } from './registration-correction.mjs';
 import { applyPaidProofReplacements } from './paid-proof-replacement.mjs';
@@ -86,6 +86,7 @@ export default {
       if(live) await applyPaidProofReplacements(env).catch(() => console.warn('Proof replacement pending retry'));
       if (live) await exportDocuments(env, null, true).catch(() => console.warn('Rendered Drive export pending retry'));
       if (live) await runNotificationDrafts(env,renderRegistrationCard).catch(() => console.warn('Notification draft cycle pending review'));
+      if(live) await runAutomaticEmailSend(env).catch(() => console.warn('Automatic email cycle pending review'));
       return;
     }
     if (controller.cron === '1-59/5 * * * *') {
