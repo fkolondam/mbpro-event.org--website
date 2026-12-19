@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import worker from '../worker/lark-poc/index.mjs';
+const o='https://fespang-notification-lark.franky-11a.workers.dev';
+const env={LARK_APP_ID:'test',LARK_APP_SECRET:'synthetic',LARK_SETUP_KEY:'a'.repeat(32),LARK_TOKEN_KEY:'b'.repeat(32),LARK_POC_DB:{}};
+const check=async(path,options,e,status)=>assert.equal((await worker.fetch(new Request(o+path,options),e)).status,status);
+await check('/health',{}, {},200);
+await check('/oauth/lark/start',{}, {},503);
+await check('/oauth/lark/callback?state=fake&code=fake',{},env,400);
+await check('/oauth/lark/start',{},env,200);
+await check('/oauth/lark/start',{method:'POST',headers:{Origin:'https://example.com','Content-Type':'application/x-www-form-urlencoded'},body:'key=bad'},env,403);
+await check('/oauth/lark/start',{method:'POST',headers:{Origin:o,'Content-Type':'application/x-www-form-urlencoded'},body:'key=bad'},env,403);
+await check('/send',{method:'POST'},env,404);
+console.log('7 POC guard checks passed');
