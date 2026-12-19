@@ -1,3 +1,4 @@
+import { syncFinalSheetStatus } from './final-sheet-status.mjs';
 import { runSheetMaintenance } from './sheet-maintenance.mjs';
 import { monitorEmailDelivery } from './email-delivery-monitor.mjs';
 import { reconcileEmailSent } from './email-sent-reconciliation.mjs';
@@ -97,6 +98,7 @@ export default {
         await resetRejectedProofSheets(env).catch(() => console.warn('Rejected proof sheet reset pending'));
         await exportRegistrations(env).catch(() => console.warn('Registration export pending retry'));
         await syncPaymentDecisions(env).catch(() => console.warn('Payment review sync pending retry'));
+        await syncFinalSheetStatus(env).catch(() => console.warn('Final payment sheet status pending retry'));
         await exportRenderedCardLinks(env).catch(() => console.warn('Rendered card links export pending retry'));
         await reconcileEmailSent(env).catch(() => console.warn('Sent email reconciliation pending'));
         await monitorEmailDelivery(env).catch(() => console.warn('Delivery status reconciliation pending'));
