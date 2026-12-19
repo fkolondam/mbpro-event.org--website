@@ -1,0 +1,57 @@
+const ORIGIN = 'https://fespang-notification-lark.franky-11a.workers.dev';
+const REDIRECT = ORIGIN + '/oauth/lark/callback';
+const MAILBOX = 'info-fespang@mbpro-event.org';
+const SCOPE = 'mail:user_mailbox.message:modify mail:user_mailbox:readonly offline_access';
+const enc = new TextEncoder();
+const headers = {'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+const response = (body,status=200,extra={}) => new Response(body,{status,headers:{...headers,'Content-Type':'text/plain; charset=utf-8',...extra}});
+function url64(bytes){return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+const random = () => url64(crypto.getRandomValues(new Uint8Array(32)));
+const hash = async s => new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)));
+async function same(a,b){const x=await hash(a),y=await hash(b);let d=0;for(let i=0;i<x.length;i++)d|=x[i]^y[i];return d===0;}
+async function seal(keyText,value){const key=await crypto.subtle.importKey('raw',await hash(keyText),{name:'AES-GCM'},false,['encrypt']);const iv=crypto.getRandomValues(new Uint8Array(12));const data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(value)));return JSON.stringify({iv:url64(iv),data:url64(data)});}
+function un64(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),x=>x.charCodeAt(0));}
+async function unseal(keyText,value){const key=await crypto.subtle.importKey('raw',await hash(keyText),{name:'AES-GCM'},false,['decrypt']);const v=JSON.parse(value);return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(v.iv)},key,un64(v.data)));}
+const configured=env=>Boolean(env.LARK_APP_ID && env.LARK_APP_SECRET && env.LARK_SETUP_KEY?.length>=32 && env.LARK_TOKEN_KEY?.length>=32 && env.LARK_SETUP_KEY!==env.LARK_TOKEN_KEY && env.LARK_POC_DB);
+const cookie=(v,age)=>'__Host-lark_oauth='+v+'; Path=/; Max-Age='+age+'; Secure; HttpOnly; SameSite=Lax';
+const findCookie=req=>(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-lark_oauth='))?.slice(18)||'';
+const go=(location,extra={})=>response('',303,{Location:location,...extra});
+async function tokenRequest(env,code,verifier){
+ const r=await fetch('https://open.larksuite.com/open-apis/authen/v2/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({grant_type:'authorization_code',client_id:env.LARK_APP_ID,client_secret:env.LARK_APP_SECRET,code,redirect_uri:REDIRECT,code_verifier:verifier}),redirect:'error'});
+ const result=await r.json();if(!r.ok||result.code!==0||!result.access_token||!result.refresh_token)throw Error('token');return result;
+}
+async function profile(t){const r=await fetch('https://open.larksuite.com/open-apis/mail/v1/user_mailboxes/me/profile',{headers:{Authorization:'Bearer '+t},redirect:'error'});const j=await r.json();if(!r.ok||j.code!==0)throw Error('profile');return j.data?.primary_email_address?.toLowerCase();}
+export default{async fetch(req,env){
+ const u=new URL(req.url);if(u.origin!==ORIGIN)return response('Not found',404);
+ if(u.pathname==='/health'&&req.method==='GET')return response('FESPANG Lark POC: '+(configured(env)?'configured':'secrets pending')+'; no sending or registration bindings');
+ if(!configured(env))return response('OAuth configuration pending',503);
+ try{
+  if(u.pathname==='/oauth/lark/start'&&req.method==='GET')return response('<!doctype html><html lang="id"><meta charset="utf-8"><title>FESPANG Lark OAuth</title><h1>Otorisasi mailbox FESPANG</h1><p>Masukkan setup key yang Anda simpan sendiri. Tidak ada email yang akan dikirim.</p><form method="post"><label>Setup key <input type="password" name="key" required autocomplete="off"></label><button>Mulai otorisasi</button></form></html>',200,{'Content-Type':'text/html; charset=utf-8'});
+  if(u.pathname==='/oauth/lark/start'&&req.method==='POST'){
+   if(req.headers.get('Origin')!==ORIGIN||!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded'))return response('Forbidden',403);
+   const body=await req.text();if(body.length>1024||!await same(new URLSearchParams(body).get('key')||'',env.LARK_SETUP_KEY))return response('Forbidden',403);
+   if(await env.LARK_POC_DB.prepare('SELECT id FROM oauth_mailbox WHERE id=1').first())return response('Mailbox already authorized; contact operator for reset',409);
+   const state=random(), verifier=random(), now=Math.floor(Date.now()/1000);
+   await env.LARK_POC_DB.prepare('DELETE FROM oauth_attempts WHERE expires_at<?').bind(now).run();
+   await env.LARK_POC_DB.prepare('INSERT INTO oauth_attempts VALUES(?,?,?)').bind(url64(await hash(state)),await seal(env.LARK_TOKEN_KEY,verifier),now+600).run();
+   const a=new URL('https://accounts.larksuite.com/open-apis/authen/v1/authorize');
+   a.search=new URLSearchParams({client_id:env.LARK_APP_ID,redirect_uri:REDIRECT,response_type:'code',scope:SCOPE,state,code_challenge:url64(await hash(verifier)),code_challenge_method:'S256'});
+   return go(a.toString(),{'Set-Cookie':cookie(state,600)});
+  }
+  if(u.pathname==='/oauth/lark/callback'&&req.method==='GET'){
+   const state=u.searchParams.get('state')||'',code=u.searchParams.get('code')||'';
+   if(!/^[A-Za-z0-9_-]{43}$/.test(state)||!code||code.length>4096||!await same(state,findCookie(req)))return response('Invalid OAuth callback',400,{'Set-Cookie':cookie('',0)});
+   const row=await env.LARK_POC_DB.prepare('DELETE FROM oauth_attempts WHERE state_hash=? AND expires_at>=? RETURNING sealed_verifier').bind(url64(await hash(state)),Math.floor(Date.now()/1000)).first();
+   if(!row)return response('Expired or used OAuth attempt',400,{'Set-Cookie':cookie('',0)});
+   const t=await tokenRequest(env,code,await unseal(env.LARK_TOKEN_KEY,row.sealed_verifier));
+   if(await profile(t.access_token)!==MAILBOX)return response('Wrong mailbox; authorization not stored',403,{'Set-Cookie':cookie('',0)});
+   const scope=new Set(String(t.scope||'').split(/\s+/));
+   if(SCOPE.split(' ').some(s=>!scope.has(s))||scope.has('mail:user_mailbox.message:send'))return response('Unexpected OAuth permissions; authorization not stored',403,{'Set-Cookie':cookie('',0)});
+   const payload=JSON.stringify({access_token:t.access_token,refresh_token:t.refresh_token,expires_at:Date.now()+1000*Number(t.expires_in||0),refresh_expires_at:Date.now()+1000*Number(t.refresh_token_expires_in||0),scope:t.scope});
+   await env.LARK_POC_DB.prepare('INSERT INTO oauth_mailbox VALUES(1,?,?,?)').bind(MAILBOX,await seal(env.LARK_TOKEN_KEY,payload),Date.now()).run();
+   return go('/oauth/lark/complete',{'Set-Cookie':cookie('',0)});
+  }
+  if(u.pathname==='/oauth/lark/complete'&&req.method==='GET')return response((await env.LARK_POC_DB.prepare('SELECT id FROM oauth_mailbox WHERE id=1').first())?'Mailbox verified and encrypted OAuth credentials stored. No email sent.':'No authorization stored.');
+  return response('Not found',404);
+ }catch{return response('Operation failed safely; no credential details exposed. Restart authorization if necessary.',500,{'Set-Cookie':cookie('',0)});}
+}};
