@@ -41,7 +41,7 @@ export function sheetRow(registration) {
   const proof = driveLink(registration.payment_file_id);
   const photos = [driveLink(registration.ktp_file_id), driveLink(registration.other_file_id)];
   const details = JSON.parse(registration.payload_json);
-  const initialStatus = details.manualImport && registration.payment_status === 'paid' ? 'Pembayaran terverifikasi'
+  const initialStatus = details.manualImport && registration.payment_status === 'paid' ? 'Terverifikasi'
     : registration.has_payment ? 'Pembayaran menunggu verifikasi' : 'Menunggu pembayaran';
   const account = registration.bank_account_holder ?? details.bankAccountHolder ?? '';
   if (registration.kind === 'tenant') {
@@ -125,6 +125,8 @@ async function saveRow(target, registration, token, row, currentCells, amountCol
   const tenant = target.kind === 'tenant';
   const columns = tenant ? ['A', 'N', 'O', 'P'] : ['A', 'K', 'L', 'M'];
   const values = sheetRow(registration);
+  const reviewIndex=tenant?12:9;
+  if(registration.payment_status==='paid' && currentCells[reviewIndex]==='Sudah Bayar' && currentCells[reviewIndex+1]==='Disetujui') values[tenant?9:7]='Terverifikasi';
   const write = (first, last, cells) => writeCells(target, token, row, first, last, cells);
   if (registration.already_written) {
     await write(tenant ? 'H' : 'F', tenant ? 'J' : 'H', values.slice(tenant ? 7 : 5, tenant ? 10 : 8));
