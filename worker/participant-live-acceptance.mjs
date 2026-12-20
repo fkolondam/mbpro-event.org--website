@@ -20,10 +20,10 @@ export async function runParticipantLiveAcceptance(env){
  if(env.REGISTRATION_LIVE!=='true')return;
  const db=env.REGISTRATION_DB;
  if(!await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").bind(table).first())return;
- const job=await db.prepare("SELECT * FROM participant_live_acceptance WHERE phase IN ('create','reminder','proof','approve','inspect','cancel','cleanup') AND lease_until<unixepoch() LIMIT 1").first();
+ const job=await db.prepare("SELECT * FROM participant_live_acceptance WHERE phase IN ('create','created','proof_uploaded','approved','inspected','cancelled','proof','approve','inspect','cancel','cleanup') AND lease_until<unixepoch() AND not_before<=unixepoch() LIMIT 1").first();
  if(!job||!/^([a-f0-9]{8}-){1}[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(job.id)||!/^[-a-z0-9.]+@mbpro-event\.org$/i.test(job.email))return;
  if(!await db.prepare("UPDATE participant_live_acceptance SET lease_until=unixepoch()+120 WHERE id=? AND phase=? AND lease_until<unixepoch() RETURNING id").bind(job.id,job.phase).first())return;
- const update=(phase,detail,audit=null)=>db.prepare("UPDATE participant_live_acceptance SET phase=?,detail=?,audit_json=COALESCE(?,audit_json),lease_until=0 WHERE id=?").bind(phase,detail,audit&&JSON.stringify(audit),job.id).run();
+ const update=(phase,detail,audit=null)=>db.prepare("UPDATE participant_live_acceptance SET phase=?,detail=?,audit_json=COALESCE(?,audit_json),lease_until=0,not_before=unixepoch()+CASE WHEN ?='cancelled' THEN 180 ELSE 0 END WHERE id=?").bind(phase,detail,audit&&JSON.stringify(audit),phase,job.id).run();
  const read=async()=>db.prepare("SELECT * FROM registrations WHERE id=? AND kind='peserta' AND full_name=? AND email=? AND json_extract(payload_json,'$.liveAcceptance')=?").bind(job.registration_id,marker,job.email,job.id).first();
  const target=sheetTargets(env.GOOGLE_SHEETS_TARGETS).find(t=>t.kind==='peserta' && t.spreadsheetId+':'+t.sheet===env.REGISTRATION_PAYMENT_REVIEW_SHEET);
  const dest=target&&target.spreadsheetId+':'+target.sheet;
@@ -33,8 +33,8 @@ export async function runParticipantLiveAcceptance(env){
   if(job.phase==='create'){
    const result=await saveRegistration(env,{kind:'peserta',idempotencyKey:job.id,nik:'',name:marker,email:job.email,whatsapp:'',details:{liveAcceptance:job.id,healthy:true,optionalIdentityDocuments:true,noticeVersion:env.REGISTRATION_NOTICE_VERSION},documentBytes:bytes(job.fixture),liveRegistration:true});
    if(!result.registrationNumber)throw Error('Acceptance registration failed');
-   if(!await createRegistrationSession(env,result.registrationNumber,'peserta',token,false))throw Error('Acceptance session failed');
    await db.prepare("UPDATE participant_live_acceptance SET registration_id=? WHERE id=?").bind(result.registrationNumber,job.id).run();
+   if(!await createRegistrationSession(env,result.registrationNumber,'peserta',token,false))throw Error('Acceptance session failed');
    await exportDocuments(env,result.registrationNumber);await exportRegistrations(env,result.registrationNumber);
    return await update('created','Synthetic registration created');
   }
@@ -45,12 +45,17 @@ export async function runParticipantLiveAcceptance(env){
   const mapping=()=>db.prepare("SELECT sheet_row FROM registration_sheet_rows WHERE registration_seq=? AND destination=?").bind(row.seq,dest).first();
   const sheetRead=async(n,t)=>{const base='https://sheets.googleapis.com/v4/spreadsheets/'+target.spreadsheetId+'/values/';const range=encodeURIComponent("'"+target.sheet+"'!A"+n+":T"+n);return {base,range,values:(await request(base+range,t))?.values?.[0]??[]};};
   const identity=v=>v[8]===id&&v[2]===marker&&v[3]===job.email;
-  if(job.phase==='reminder'){
+  // Keep the production N02 one-hour timer intact. If a real provider bounce
+  // occurs or the overall test expires, retire the fixture without proceeding.
+  if(!['cancel','cancelled','cleanup','inspected'].includes(job.phase)){
    const rs=await receipts();
-   if(await payment()||!rs.some(x=>x.notification_type==='N01'&&x.sent_at))throw Error('N01 receipt required and proof must be absent');
-   // Accelerate only this synthetic reminder; never forge a send receipt/time.
-   await db.prepare("INSERT OR IGNORE INTO registration_notification_outbox(job_id,registration_id,registration_seq,notification_type,due_at) VALUES(lower(hex(randomblob(16))),?,?, 'N02',unixepoch())").bind(id,row.seq).run();
-   return await update('reminder_queued','Accelerated test N02 queued');
+   if(rs.some(x=>x.delivery==='bounce'||x.delivery==='failed')||Date.now()/1000>job.expires_at){
+    return await update('cancel','Acceptance stopped: bounce, failure or timeout',{id,failedPhase:job.phase,receipts:rs});
+   }
+  }
+  if(job.phase==='created'){
+   if(!(await receipts()).some(x=>x.notification_type==='N02'&&x.sent_at))return await update('created','Waiting for automatic N01/N02 (normal one-hour timer)');
+   return await update('proof','Both N01 and N02 accepted by sender');
   }
   if(job.phase==='proof'){
    if(!(await receipts()).some(x=>x.notification_type==='N02'&&x.sent_at))throw Error('N02 receipt required');
@@ -61,7 +66,7 @@ export async function runParticipantLiveAcceptance(env){
    await exportDocuments(env,id);await exportRegistrations(env,id);
    return await update('proof_uploaded','Synthetic proof uploaded');
   }
-  if(job.phase==='approve'){
+  if(job.phase==='proof_uploaded'||job.phase==='approve'){
    if((await payment())?.status!=='pending_payment_verification')throw Error('Pending proof required');
    const m=await mapping();if(!m)throw Error('Sheet mapping missing');
    return await withSheetMutex(env,async()=>{
@@ -74,7 +79,7 @@ export async function runParticipantLiveAcceptance(env){
     return await update('approved','Synthetic Sheet review written; awaiting normal listener');
    },()=>{throw Error('Sheet lock busy')});
   }
-  if(job.phase==='inspect'){
+  if(job.phase==='approved'||job.phase==='inspect'){
    const rs=await receipts(),p=await payment(),m=await mapping();
    const c=await db.prepare("SELECT event_date,card_code IS NOT NULL AS card,voucher_code IS NOT NULL AS voucher,length(card_qr_png) AS card_qr_bytes,length(voucher_qr_png) AS voucher_qr_bytes FROM registration_cards WHERE registration_id=?").bind(id).first();
    const files=(await db.prepare("SELECT attachment_type,drive_file_id IS NOT NULL AS exported,exported_at FROM registration_drive_exports WHERE registration_id=? ORDER BY attachment_type").bind(id).all()).results;
@@ -85,12 +90,12 @@ export async function runParticipantLiveAcceptance(env){
     return await update('inspected','All four sends, payment, rendered Drive links and Sheet verified',{id,row:m.sheet_row,receipts:rs,card:c,files,sheet:{status:s.values[7],payment:s.values[9],admin:s.values[10],email:s.values[18],validity:s.values[19],card:!!s.values[14],voucher:!!s.values[15]}});
    },()=>{throw Error('Sheet lock busy')});
   }
-  if(job.phase==='cancel'){
+  if(job.phase==='inspected'||job.phase==='cancel'){
    // Stop new background work; leave enough time for in-flight calls to drain.
    await db.batch([db.prepare("UPDATE registrations SET status='cancelled' WHERE id=? AND seq=?").bind(id,row.seq),db.prepare("UPDATE registration_payments SET status='pending_payment_verification' WHERE registration_id=?").bind(id)]);
    return await update('cancelled','Synthetic record retired; wait 2 minutes before cleanup');
   }
-  if(job.phase==='cleanup'){
+  if(job.phase==='cancelled'||job.phase==='cleanup'){
    if(row.status!=='cancelled'||(await payment())?.status==='paid')throw Error('Retire synthetic record first');
    return await withSheetMutex(env,async()=>{
     const m=await mapping();if(m){
