@@ -8,7 +8,8 @@ const { kind } = Astro.props;
   <h2>Formulir pendaftaran</h2>
   <p class="preview-note">Pratinjau formulir. Gunakan data yang sudah disediakan dan jangan masukkan data pribadi.</p>
   <template>
-    <form>
+    <form class="registration-form">
+      <a class="submission-jump" href={`#submission-${kind}`}>Ke persetujuan dan tombol kirim ↓</a>
       <fieldset>
         <legend>{kind === 'peserta' ? 'Identitas peserta' : 'Identitas PIC tenant'}</legend>
         <div class="field-grid">
@@ -26,9 +27,7 @@ const { kind } = Astro.props;
         </label>
         <button type="button" class="document-button" data-fixture>Gunakan dokumen yang disediakan</button>
       </fieldset>
-      {kind === 'peserta' ? (
-        <label class="option"><input type="checkbox" name="healthy" required /> Saya dalam kondisi sehat untuk mengikuti kegiatan dan bersedia mengikuti arahan keselamatan panitia.</label>
-      ) : (
+      {kind === 'tenant' && (
         <>
           <fieldset>
             <legend>Data usaha</legend>
@@ -45,12 +44,27 @@ const { kind } = Astro.props;
           </fieldset>
         </>
       )}
-      <section data-notice hidden>
-        <h3>Pemberitahuan privasi</h3>
-        <p style="white-space: pre-line"></p>
-        <label class="option"><input type="checkbox" name="privacy" /> Saya telah membaca pemberitahuan privasi.</label>
-      </section>
-      <div class="submission">
+      <div class="submission" id={`submission-${kind}`} tabindex="-1">
+        {kind === 'peserta' && (
+          <div class="option">
+            <input type="checkbox" name="healthy" aria-label="Saya menyetujui pernyataan kesehatan dan keselamatan" required />
+            <button type="button" class="consent-link" data-consent-open aria-haspopup="dialog">Saya menyetujui pernyataan kesehatan dan keselamatan <strong>(wajib)</strong></button>
+            <dialog class="consent-dialog" aria-labelledby={`health-title-${kind}`}>
+              <h3 id={`health-title-${kind}`}>Pernyataan kesehatan dan keselamatan</h3>
+              <p>Saya dalam kondisi sehat untuk mengikuti kegiatan dan bersedia mengikuti arahan keselamatan panitia.</p>
+              <button type="button" class="document-button" data-consent-close autofocus>Tutup</button>
+            </dialog>
+          </div>
+        )}
+        <div class="option" data-notice hidden>
+          <input type="checkbox" name="privacy" aria-label="Saya setuju dengan pemberitahuan privasi" />
+          <button type="button" class="consent-link" data-consent-open aria-haspopup="dialog">Saya setuju dengan pemberitahuan privasi <strong>(wajib)</strong></button>
+          <dialog class="consent-dialog" aria-labelledby={`privacy-title-${kind}`}>
+            <h3 id={`privacy-title-${kind}`}>Pemberitahuan privasi</h3>
+            <p class="privacy-copy"></p>
+            <button type="button" class="document-button" data-consent-close autofocus>Tutup</button>
+          </dialog>
+        </div>
         <div data-challenge></div>
         <p role="status" data-challenge-status>Memuat verifikasi keamanan…</p>
         <p role="status" data-registration-status></p>
@@ -144,7 +158,31 @@ const { kind } = Astro.props;
     padding: 8px; border-radius: 8px; background: #f8f0dd;
   }
   .option input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: #103e2b; }
-  .submission { padding-block: 4px; }
+  .submission .option input { width: 24px; height: 24px; }
+  .option[hidden], .submission-jump { display: none; }
+  .consent-link {
+    border: 0; padding: 0; background: transparent; color: #103e2b;
+    text-align: left; text-decoration: underline;
+  }
+  .consent-dialog {
+    box-sizing: border-box; width: min(540px, calc(100% - 24px)); max-height: 85dvh;
+    padding: 16px; border: 1px solid #927039; border-radius: 12px;
+    background: #fffdf6; color: #243229; overflow-wrap: anywhere;
+  }
+  .consent-dialog::backdrop { background: rgb(15 28 22 / 65%); }
+  .consent-dialog h3 { margin-top: 0; }
+  .privacy-copy { white-space: pre-line; }
+  .submission { padding-block: 4px; scroll-margin-top: 80px; }
+  @media (width < 640px) {
+    .registration-form, .registration-form :is(fieldset, .field-grid, .submission) { gap: 8px; }
+    .registration-form fieldset { padding: 8px; }
+    .registration-form label { gap: 3px; }
+    .registration-form .option { padding-block: 0; }
+    .submission-jump {
+      display: inline-flex; align-items: center; min-height: 44px;
+      justify-self: start; color: #103e2b; text-decoration: underline;
+    }
+  }
   [data-challenge] { overflow-x: auto; }
   [data-challenge-status], [data-registration-status] { margin: 0; }
   [data-registration-status]:empty { display: none; }
@@ -186,5 +224,16 @@ const { kind } = Astro.props;
 </style>
 <script>
   import { initializeRegistrationPreview } from './registration-preview';
+  for (const root of document.querySelectorAll('[data-registration-preview]')) {
+    root.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element)) return;
+      const trigger = event.target.closest('[data-consent-open], [data-consent-close]');
+      if (trigger?.hasAttribute('data-consent-open')) {
+        trigger.parentElement?.querySelector('dialog')?.showModal();
+      } else {
+        trigger?.closest('dialog')?.close();
+      }
+    });
+  }
   void initializeRegistrationPreview();
 </script>

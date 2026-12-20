@@ -305,7 +305,7 @@ export async function initializeRegistrationPreview() {
     }
     const fieldErrors = new Map<string, { field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement; hint: HTMLElement }>();
     for (const field of form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input[name], select[name], textarea[name]')) {
-      const label = field.closest('label');
+      const label = field.closest('label, .option');
       if (!label || !Object.hasOwn(fieldMessages, field.name)) continue;
       const hint = document.createElement('small');
       hint.id = `registration-error-${kind}-${field.name}`;
