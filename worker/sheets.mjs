@@ -42,7 +42,7 @@ export function sheetRow(registration) {
   const photos = [driveLink(registration.ktp_file_id), driveLink(registration.other_file_id)];
   const details = JSON.parse(registration.payload_json);
   const initialStatus = details.manualImport && registration.payment_status === 'paid' ? 'Terverifikasi'
-    : registration.has_payment ? 'Pembayaran menunggu verifikasi' : 'Menunggu pembayaran';
+    : registration.has_payment ? 'Dalam Verifikasi' : 'Menunggu Pembayaran';
   const account = registration.bank_account_holder ?? details.bankAccountHolder ?? '';
   if (registration.kind === 'tenant') {
     return [timestamp, details.businessName, registration.full_name, registration.whatsapp,
@@ -266,6 +266,7 @@ async function exportRenderedCardLinksUnlocked(env) {
   for (const target of targets) {
     const destination = `${target.spreadsheetId}:${target.sheet}`;
     const { header, records } = await readRows(target, token);
+    await normalizeInitialStatusCells(db, destination, target, token, header, records);
     const columnName = index => {
       let column = '';
       for (let number = index + 1; number > 0; number = Math.floor((number - 1) / 26)) {
@@ -311,3 +312,37 @@ async function exportRenderedCardLinksUnlocked(env) {
   }
 }
 
+
+const legacyInitialStatuses = new Map([["Menunggu pembayaran","Menunggu Pembayaran"],["Pembayaran menunggu verifikasi","Dalam Verifikasi"],["Pembayaran terverifikasi","Terverifikasi"]]);
+
+async function normalizeInitialStatusCells(db, destination, target, token, header, records) {
+  const tenant = target.kind === 'tenant';
+  const index = tenant ? 9 : 7;
+  const idIndex = tenant ? 11 : 8;
+  if (String(header[index] ?? '').trim().toLowerCase() !== 'status awal' ||
+      String(header[idIndex] ?? '').trim().toLowerCase() !== 'nomor pendaftaran') return;
+  if (!records.some(row => legacyInitialStatuses.has(row[index]))) return;
+  const { results } = await db.prepare(`
+    SELECT r.id, s.sheet_row FROM registration_sheet_rows s
+    JOIN registrations r ON r.seq=s.registration_seq
+    WHERE s.destination=? AND r.kind=? AND r.status<>'cancelled'
+    ORDER BY s.sheet_row
+  `).bind(destination, target.kind).all();
+  const column = tenant ? 'J' : 'H';
+  const data = [];
+  for (const { id, sheet_row: row } of results) {
+    const cells = records[row-2];
+    if (cells?.[idIndex] !== id) continue;
+    const value = legacyInitialStatuses.get(cells[index]);
+    if (value) data.push({ range: `'${target.sheet}'!${column}${row}`, values: [[value]] });
+    if (data.length === 100) break;
+  }
+  if (!data.length) return;
+  const response = await fetch(new Request(
+    `https://sheets.googleapis.com/v4/spreadsheets/${target.spreadsheetId}/values:batchUpdate`,
+    { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000),
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ valueInputOption: 'RAW', data }) },
+  ));
+  if (!response.ok) console.warn('Initial status normalization pending retry', response.status);
+}
