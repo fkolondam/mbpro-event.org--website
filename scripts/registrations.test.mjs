@@ -160,7 +160,7 @@ test('Sheets sends a one-way, idempotent snapshots to lane-specific destinations
   const tenantRow = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'tenant'").get();
   assert.deepEqual(JSON.parse(writes[2].options.body).values, [[sheetRow(tenantRow)[0], 'Dapur Rasa Bogor',
     tenantRow.full_name, tenantRow.whatsapp, 'Kabupaten Bogor', 'Pangan olahan', 'Olahan pangan lokal khas Bogor.',
-    '', '', 'Menunggu pembayaran', tenantRow.email, tenantRow.id, 'Belum dicek', 'Belum dicek']]);
+    '', '', 'Menunggu Pembayaran', tenantRow.email, tenantRow.id, 'Belum dicek', 'Belum dicek']]);
   const row = env.sqlite.prepare("SELECT * FROM registrations WHERE kind = 'peserta'").get();
   assert.deepEqual(JSON.parse(writes[0].options.body).values, [[...sheetRow(row).slice(0, -2), 'Belum dicek', 'Belum dicek']]);
   assert.ok(writes.every(write => write.options.method === 'PUT' && !/fingerprint|ktp|nik|healthy/i.test(write.options.body)));
@@ -578,7 +578,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
     const feeColumn = kind === 'peserta' ? 'N' : 'Q';
     assert.equal(cells.get(`'${sheet}'!${feeColumn}1`), 'Nominal Pendaftaran');
     assert.equal(cells.get(slot(feeColumn)), receipt.transfer.amount);
-    assert.equal(cells.get(slot(statusColumn)), 'Menunggu pembayaran');
+    assert.equal(cells.get(slot(statusColumn)), 'Menunggu Pembayaran');
     assert.equal(cells.get(slot(paymentColumn)), 'Belum dicek');
     assert.equal(cells.get(slot(adminColumn)), 'Belum dicek');
     if (index % 2 === 0) cells.set(slot(adminColumn), 'Disetujui');
@@ -605,7 +605,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
     assert.equal(cells.get(slot(feeColumn)), receipt.transfer.amount);
     assert.equal(env.sqlite.prepare('SELECT amount_idr FROM registration_payments WHERE registration_id=?')
       .get(receipt.registrationNumber).amount_idr, receipt.transfer.amount);
-    assert.equal(cells.get(slot(statusColumn)), 'Pembayaran menunggu verifikasi');
+    assert.equal(cells.get(slot(statusColumn)), 'Dalam Verifikasi');
     assert.equal(cells.get(slot(paymentColumn)), 'Belum dicek');
     assert.equal(cells.get(slot(adminColumn)), index % 2 === 0 ? 'Disetujui' : 'Belum dicek');
     assert.equal(cells.get(slot(kind === 'peserta' ? 'I' : 'L')), receipt.registrationNumber);
