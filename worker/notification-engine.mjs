@@ -106,6 +106,10 @@ export async function processNotification(env,id,render){
     if(!/^[^\s@<>\x00-\x1f]+@[^\s@<>\x00-\x1f]+\.[^\s@<>\x00-\x1f]+$/.test(row.email??''))return await finish(db,id,attempt,state,'failed','invalid-recipient');
     const resumeUrl=['N01','N02'].includes(row.notification_type)&&!row.proof_id?await issueRecoveryLink(env,row):undefined;
     const mail=notificationTemplate(row.notification_type,row,{resumeUrl});
+    if (row.full_name==='UJI INTERNAL PESERTA - JANGAN BAYAR') {
+      mail.subject='[UJI INTERNAL - JANGAN BAYAR] '+mail.subject;
+      mail.text='SIMULASI INTERNAL, bukan pendaftaran atau tagihan asli. Abaikan.\n\n'+mail.text;
+    }
     if(row.notification_type==='N04'){
       const card=await render(env,row,false);
       const voucher=await render(env,row,true);
