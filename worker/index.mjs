@@ -1,3 +1,4 @@
+import { runParticipantLiveAcceptance } from './participant-live-acceptance.mjs';
 import { syncReportPeserta } from './report-peserta.mjs';
 import { syncFinalSheetStatus } from './final-sheet-status.mjs';
 import { runSheetMaintenance } from './sheet-maintenance.mjs';
@@ -88,6 +89,7 @@ export default {
   async scheduled(controller, env) {
     const live = env.REGISTRATION_PAYMENT_REVIEW_SHEET && env.REGISTRATION_LIVE === 'true';
     if (controller.cron === '* * * * *') {
+      if (live) await runParticipantLiveAcceptance(env).catch(() => console.warn('Participant acceptance pending'));
       if(live) await applyPaidProofReplacements(env).catch(() => console.warn('Proof replacement pending retry'));
       if (live) await exportDocuments(env, null, true).catch(() => console.warn('Rendered Drive export pending retry'));
       if (live) await runNotificationDrafts(env,renderRegistrationCard).catch(() => console.warn('Notification draft cycle pending review'));
