@@ -195,7 +195,7 @@ export async function runAutomaticEmailSend(env){
   }
   const attachments=row.notification_type==='N04'?['Kartu-'+row.registration_id+'.png','Voucher-'+row.voucher_number+'.png']:[];
   try{
-   const result=await env.LARK_DRAFTS.sendDraft({jobId:id,draftId:row.draft_id,to:row.email,subject:autoSubjects[row.notification_type]+' — '+row.registration_id,type:row.notification_type,attachments});
+   const result=await env.LARK_DRAFTS.sendDraft({jobId:id,draftId:row.draft_id,to:row.email,subject:(row.full_name==='UJI INTERNAL PESERTA - JANGAN BAYAR'?'[UJI INTERNAL - JANGAN BAYAR] ':'')+autoSubjects[row.notification_type]+' — '+row.registration_id,type:row.notification_type,attachments});
    if(result?.state==='unavailable'){
     await db.prepare("DELETE FROM registration_auto_send_jobs WHERE job_id=? AND state='attempting'").bind(id).run();
     await db.prepare("UPDATE registration_auto_send_budget SET reserved=MAX(0,reserved-1) WHERE utc_day=date('now')").run();
