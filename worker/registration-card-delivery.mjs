@@ -30,11 +30,11 @@ export async function archiveAndSendRegistrationCards(env) {
     && Boolean(env.REGISTRATION_CARD_MAIL) && recipients.length === 2;
   const cutoff = env.NOTIFICATION_MODE === 'lark-draft' && activationCutoff(env)!==null ? (env.NOTIFICATION_BACKFILL==='all'?0:activationCutoff(env)) : null;
   const { results } = await db.prepare(`
-    SELECT c.registration_id,c.event_date,c.card_code,c.voucher_code,COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,
+    SELECT c.registration_id,c.event_date,c.card_code,c.voucher_code,COALESCE(CASE WHEN c.voucher_code GLOB 'FSP26-A-*' THEN (SELECT voucher_number FROM tenant_batch_vouchers WHERE registration_id=c.registration_id) WHEN c.voucher_code GLOB 'FSP26-P-*' THEN (SELECT voucher_number FROM participant_batch_vouchers WHERE registration_id=c.registration_id) END,c.voucher_number) AS voucher_number,
            c.card_qr_png,c.voucher_qr_png,c.mail_message_id,r.email,r.kind,r.full_name,r.created_at
     FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
     JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
-    LEFT JOIN registration_batch_vouchers v ON v.registration_id=c.registration_id
+ 
     WHERE c.card_qr_png IS NULL OR c.voucher_qr_png IS NULL
       OR (? = 1 AND c.mail_message_id IS NULL AND c.mail_claim_until <= ? AND (? IS NULL OR unixepoch(r.created_at) < ?))
     ORDER BY c.issued_at,c.registration_id LIMIT 1

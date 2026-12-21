@@ -59,7 +59,7 @@ async function load(db,id){
       s.transfer_json,p.status AS payment_status,p.registration_id AS proof_id,
       EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=r.id) AS payment_hold,
       p.amount_idr,p.proof_submitted_at,p.paid_at,c.event_date,c.card_code,c.voucher_code,
-      COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,
+      COALESCE(CASE WHEN c.voucher_code GLOB 'FSP26-A-*' THEN (SELECT voucher_number FROM tenant_batch_vouchers WHERE registration_id=c.registration_id) WHEN c.voucher_code GLOB 'FSP26-P-*' THEN (SELECT voucher_number FROM participant_batch_vouchers WHERE registration_id=c.registration_id) END,c.voucher_number) AS voucher_number,
       EXISTS(SELECT 1 FROM registration_date_reissues d WHERE d.registration_id=r.id) AS date_reissued,
       (SELECT state FROM registration_notification_outbox n WHERE n.registration_seq=o.registration_seq AND n.notification_type='N01') AS n01_state,
       (SELECT state FROM registration_notification_outbox n WHERE n.registration_seq=o.registration_seq AND n.notification_type='N03') AS n03_state
@@ -67,7 +67,7 @@ async function load(db,id){
     LEFT JOIN registration_sessions s ON s.registration_id=r.id
     LEFT JOIN registration_payments p ON p.registration_id=r.id
     LEFT JOIN registration_cards c ON c.registration_id=r.id
-    LEFT JOIN registration_batch_vouchers v ON v.registration_id=r.id WHERE o.job_id=?
+ WHERE o.job_id=?
   `).bind(id).first();
 }
 export function eligibility(row){

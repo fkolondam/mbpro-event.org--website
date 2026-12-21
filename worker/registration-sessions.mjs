@@ -36,18 +36,18 @@ export async function findRegistrationSession(env, request, kind) {
   if (!hash) return null;
   const now = Math.floor(Date.now() / 1000);
   const original = await env.REGISTRATION_DB.prepare(`
-    SELECT r.seq AS registration_seq, 0 AS recovery_session, r.id,r.kind,r.full_name,r.created_at,r.email,r.whatsapp,r.payload_json,s.transfer_json,s.token_hash,p.status AS payment_status,c.event_date,c.card_code,c.voucher_code,COALESCE(v.voucher_number,c.voucher_number) AS voucher_number
+    SELECT r.seq AS registration_seq, 0 AS recovery_session, r.id,r.kind,r.full_name,r.created_at,r.email,r.whatsapp,r.payload_json,s.transfer_json,s.token_hash,p.status AS payment_status,c.event_date,c.card_code,c.voucher_code,COALESCE(CASE WHEN c.voucher_code GLOB 'FSP26-A-*' THEN (SELECT voucher_number FROM tenant_batch_vouchers WHERE registration_id=c.registration_id) WHEN c.voucher_code GLOB 'FSP26-P-*' THEN (SELECT voucher_number FROM participant_batch_vouchers WHERE registration_id=c.registration_id) END,c.voucher_number) AS voucher_number
       FROM registration_sessions s JOIN registrations r ON r.id=s.registration_id
       LEFT JOIN registration_payments p ON p.registration_id=r.id
       LEFT JOIN registration_cards c ON c.registration_id=r.id
-    LEFT JOIN registration_batch_vouchers v ON v.registration_id=r.id
+ 
       WHERE s.token_hash=? AND s.expires_at>? AND r.kind=? AND r.status NOT IN ('rejected','cancelled')
   `).bind(hash, now, kind).first();
   if (original || env.REGISTRATION_RECOVERY_ENABLED !== 'true') return original;
   return env.REGISTRATION_DB.prepare(`
     SELECT r.seq AS registration_seq,1 AS recovery_session,r.id,r.kind,r.full_name,r.created_at,
       r.email,r.whatsapp,r.payload_json,s.transfer_json,rs.token_hash,p.status AS payment_status,
-      c.event_date,c.card_code,c.voucher_code,COALESCE(v.voucher_number,c.voucher_number) AS voucher_number
+      c.event_date,c.card_code,c.voucher_code,COALESCE(CASE WHEN c.voucher_code GLOB 'FSP26-A-*' THEN (SELECT voucher_number FROM tenant_batch_vouchers WHERE registration_id=c.registration_id) WHEN c.voucher_code GLOB 'FSP26-P-*' THEN (SELECT voucher_number FROM participant_batch_vouchers WHERE registration_id=c.registration_id) END,c.voucher_number) AS voucher_number
     FROM registration_recovery_sessions rs
     JOIN registrations r ON r.id=rs.registration_id AND r.seq=rs.registration_seq
     JOIN registration_sessions s ON s.registration_id=r.id
@@ -55,7 +55,7 @@ export async function findRegistrationSession(env, request, kind) {
       AND t.registration_id=r.id AND t.registration_seq=r.seq
     LEFT JOIN registration_payments p ON p.registration_id=r.id
     LEFT JOIN registration_cards c ON c.registration_id=r.id
-    LEFT JOIN registration_batch_vouchers v ON v.registration_id=r.id
+ 
     WHERE rs.token_hash=? AND rs.expires_at>? AND r.kind=?
       AND t.revoked_at IS NULL AND t.expires_at>?
       AND r.status NOT IN ('rejected','cancelled')
@@ -126,8 +126,8 @@ export async function saveSessionProof(env, row, payload, ctx) {
     if (!active) return null;
   }
   const saved = await env.REGISTRATION_DB.prepare(`
-    SELECT p.status,c.event_date,c.card_code,c.voucher_code,COALESCE(v.voucher_number,c.voucher_number) AS voucher_number FROM registration_payments p
-    LEFT JOIN registration_cards c USING (registration_id) LEFT JOIN registration_batch_vouchers v ON v.registration_id=p.registration_id WHERE p.registration_id=?
+    SELECT p.status,c.event_date,c.card_code,c.voucher_code,COALESCE(CASE WHEN c.voucher_code GLOB 'FSP26-A-*' THEN (SELECT voucher_number FROM tenant_batch_vouchers WHERE registration_id=c.registration_id) WHEN c.voucher_code GLOB 'FSP26-P-*' THEN (SELECT voucher_number FROM participant_batch_vouchers WHERE registration_id=c.registration_id) END,c.voucher_number) AS voucher_number FROM registration_payments p
+    LEFT JOIN registration_cards c USING (registration_id) WHERE p.registration_id=?
   `).bind(row.id).first();
   if (!saved) throw new Error('Payment proof was not saved');
   ctx?.waitUntil((async () => {

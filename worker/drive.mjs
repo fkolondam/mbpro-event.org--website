@@ -168,11 +168,11 @@ export async function exportDocuments(env, registrationId = null, renderedOnly =
       if (['card', 'voucher'].includes(job.attachment_type)) {
         const record = await db.prepare(`
           SELECT c.registration_id,c.event_date,c.card_code,c.voucher_code,
-            COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,
+            COALESCE(CASE WHEN c.voucher_code GLOB 'FSP26-A-*' THEN (SELECT voucher_number FROM tenant_batch_vouchers WHERE registration_id=c.registration_id) WHEN c.voucher_code GLOB 'FSP26-P-*' THEN (SELECT voucher_number FROM participant_batch_vouchers WHERE registration_id=c.registration_id) END,c.voucher_number) AS voucher_number,
             r.full_name,r.kind,r.created_at
           FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
           JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
-          LEFT JOIN registration_batch_vouchers v ON v.registration_id=c.registration_id
+ 
           WHERE c.registration_id=?
         `).bind(job.registration_id).first();
         if (!record) continue;
