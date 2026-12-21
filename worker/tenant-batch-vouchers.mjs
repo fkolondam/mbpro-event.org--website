@@ -1,4 +1,4 @@
-const lanes = {tenant:{path:'/events/fespang-2026/registrasi/tenant/',cookie:'fespang_tenant_voucher',number:/^FSP-V-T-A[0-9]{4}$/,label:'Tenant'},peserta:{path:'/events/fespang-2026/registrasi/peserta/',cookie:'fespang_participant_voucher',number:/^FSP-V-P-A[0-9]{5}$/,label:'Peserta'}};
+const lanes = {tenant:{path:'/events/fespang-2026/registrasi/tenant/',cookie:'fespang_tenant_voucher',number:/^FSP-V-T-A[0-9]{4}$/,label:'Tenant'}};
 const checkPath = '/api/fespang/v1/registrations/voucher/batch';
 const source = 'voucher-valid-inactive';
 const duration = 3 * 24 * 60 * 60;
@@ -35,8 +35,8 @@ async function verifyClaim(db, origin, kind, number, grant) {
   if (!lanes[kind]?.number.test(number) || !parts) return null;
   const expires = Number(parts[1]);
   if (expires <= epoch() || expires > epoch() + duration) return null;
-  const row = await db.prepare('SELECT claim_key, registration_id FROM registration_batch_vouchers WHERE voucher_number=? AND kind=?')
-    .bind(number,kind).first();
+  const row = await db.prepare('SELECT claim_key, registration_id FROM tenant_batch_vouchers WHERE voucher_number=?')
+    .bind(number).first();
   if (!row) return null;
   const signature = Uint8Array.from(parts[2].match(/../g), byte => Number.parseInt(byte, 16));
   const valid = await crypto.subtle.verify('HMAC', await claimKey(row.claim_key), signature, claimData(origin, number, expires));
@@ -45,7 +45,7 @@ async function verifyClaim(db, origin, kind, number, grant) {
 
 export async function readBatchVoucherCookie(request, db, kind) {
   const cookieName=lanes[kind]?.cookie;
-  if(!cookieName)return null;
+  if(!cookieName)return undefined;
   const value = request.headers.get('Cookie')?.split(';').map(part => part.trim())
     .find(part => part.startsWith(cookieName + '='));
   if (!value) return undefined;
@@ -69,6 +69,7 @@ function resultPage(message, href, status = 200, label='Tenant') {
 
 export async function handleBatchVoucherPage(request, db, nowURL = new URL(request.url)) {
   const kind=Object.keys(lanes).find(k=>lanes[k].path===nowURL.pathname);
+  if (nowURL.pathname === '/events/fespang-2026/registrasi/peserta/' && nowURL.searchParams.get('source') === source) return resultPage('Voucher prapetak tidak berlaku untuk pendaftaran peserta.', null, 409);
   if (kind && nowURL.searchParams.get('source') === source) {
     const lane=lanes[kind];
     const number = nowURL.searchParams.get('vnumber');
@@ -84,10 +85,15 @@ export async function handleBatchVoucherPage(request, db, nowURL = new URL(reque
   if (nowURL.pathname !== checkPath) return null;
   const code = nowURL.searchParams.get('code');
   if (!tokenFormat.test(code)) return resultPage('Nomor voucher tidak valid.', null, 404);
+  // Previously issued participant QR codes remain verifiable, but never offer a new claim.
+  if (code.startsWith('FSP26-P-')) {
+    const issued = await db.prepare("SELECT 1 AS valid FROM registration_cards c JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid' WHERE c.voucher_code=?").bind(code).first();
+    return issued ? resultPage('Nomor voucher valid.') : resultPage('Nomor voucher tidak valid.', null, 404);
+  }
   const row = await db.prepare(`
-    SELECT v.kind,v.voucher_number, v.claim_key, v.registration_id,
+    SELECT 'tenant' AS kind,v.voucher_number, v.claim_key, v.registration_id,
       p.status AS payment_status, c.registration_id IS NOT NULL AS issued
-    FROM registration_batch_vouchers v
+    FROM tenant_batch_vouchers v
     LEFT JOIN registration_payments p USING (registration_id)
     LEFT JOIN registration_cards c USING (registration_id)
     WHERE v.qr_token=?

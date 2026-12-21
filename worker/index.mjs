@@ -151,15 +151,15 @@ export default {
       const voucherCode = voucherScanCode(payload?.code, url.origin);
       if (!voucherCode) return json({ valid: false });
       const row = await env.REGISTRATION_DB.prepare(`
-        SELECT COALESCE(v.voucher_number,c.voucher_number) AS voucher_number,c.registration_id,r.kind
+        SELECT COALESCE(CASE WHEN c.voucher_code GLOB 'FSP26-A-*' THEN (SELECT voucher_number FROM tenant_batch_vouchers WHERE registration_id=c.registration_id) WHEN c.voucher_code GLOB 'FSP26-P-*' THEN (SELECT voucher_number FROM participant_batch_vouchers WHERE registration_id=c.registration_id) END,c.voucher_number) AS voucher_number,c.registration_id,r.kind
         FROM registration_cards c JOIN registrations r ON r.id=c.registration_id
         JOIN registration_payments p ON p.registration_id=c.registration_id AND p.status='paid'
-        LEFT JOIN registration_batch_vouchers v ON v.registration_id=c.registration_id
+ 
         WHERE c.voucher_code=?
       `).bind(voucherCode).first();
       if (row) return json({ valid: true, ...row });
-      if (/^FSP26-[AP]-/.test(voucherCode)) {
-        const reserved = await env.REGISTRATION_DB.prepare('SELECT voucher_number FROM registration_batch_vouchers WHERE qr_token=?')
+      if (/^FSP26-A-/.test(voucherCode)) {
+        const reserved = await env.REGISTRATION_DB.prepare('SELECT voucher_number FROM tenant_batch_vouchers WHERE qr_token=?')
           .bind(voucherCode).first();
         if (reserved) return json({
           valid: true, active: false, ...reserved, validationURL: batchVoucherQR(voucherCode, url.origin),
@@ -334,7 +334,7 @@ export default {
       const existing = sessionToken && await findRegistrationSession(env, request, record.kind);
       if (existing) return json(publicRegistrationSession(existing), 200);
       if (sessionToken) record.details.sessionOwnerHash = await paymentStatusTokenHash(sessionToken);
-      const voucherClaim = sessionToken
+      const voucherClaim = sessionToken && record.kind==='tenant'
         ? await readBatchVoucherCookie(request, env.REGISTRATION_DB, record.kind) : undefined;
       if (voucherClaim === null) return json({ error: 'voucher-claim-unavailable' }, 409);
       if (voucherClaim) record.details.batchVoucherNumber = voucherClaim.number;
