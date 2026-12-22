@@ -91,11 +91,10 @@ export async function initializeRegistrationPreview() {
   const availability = root.parentElement?.querySelector<HTMLElement>('[data-registration-availability]');
   const kind = root.dataset.registrationPreview!;
   const api = '/api/fespang/v1/registrations';
-  const additionalTenant = kind === 'tenant' && new URL(location.href).searchParams.get('tenda') === 'baru';
   try {
     const [config, saved] = await Promise.all([
       fetch('/api/fespang/v1/registration-preview/config'),
-      additionalTenant ? Promise.resolve(new Response(null, { status: 404 })) : fetch(`${api}/session?kind=${kind}`),
+      fetch(`${api}/session?kind=${kind}`),
     ]);
     const { sitekey, registration, live, notice, noticeVersion, paymentSession } = config.ok ? await config.json() : {};
     if (!saved.ok && saved.status !== 404) throw new Error('Registration session unavailable');
@@ -409,7 +408,6 @@ export async function initializeRegistrationPreview() {
             email: data.get('email'), whatsapp: data.get('whatsapp'), document,
             ...(otherDocument ? { otherDocument } : {}),
             ...(statusToken ? { statusToken } : {}),
-            ...(additionalTenant ? { additionalTenant } : {}),
             ...(live ? { noticeVersion, privacy: data.has('privacy'), businessName: data.get('businessName'),
               region: data.get('region'), productCategory: data.get('categoryChoice'),
               productDescription: data.get('productDescription') } : {}),
@@ -421,11 +419,6 @@ export async function initializeRegistrationPreview() {
         if (response.ok && result.registrationNumber) {
           complete = true;
           if (statusToken) {
-            if (additionalTenant) {
-              const url = new URL(location.href);
-              url.searchParams.delete('tenda');
-              history.replaceState(history.state, '', url);
-            }
             showSession(result);
             receipt.focus();
             return;
