@@ -92,7 +92,7 @@ test('number reservations are atomic, independent by lane, and survive failed wr
   ]);
 });
 
-test('database enforces one participant and one tenant per identity, including races and retries', async () => {
+test('participants enforce unique identity while tenants allow separate submissions and safe retries', async () => {
   const env = environment();
   const first = validatePreviewRegistration(fixture());
   const competing = validatePreviewRegistration(fixture());
@@ -102,11 +102,18 @@ test('database enforces one participant and one tenant per identity, including r
   const saved = results.find(r => !r.duplicate);
   assert.equal((await saveRegistration(env, winner)).registrationNumber, saved.registrationNumber);
   assert.deepEqual(saved.payment, { status: 'not_available', amountIdr: null });
-  assert.equal((await saveRegistration(env, validatePreviewRegistration(fixture('tenant')))).status, 'pending_review');
-  assert.equal((await saveRegistration(env, validatePreviewRegistration(fixture('tenant')))).duplicate, true);
-  assert.equal(env.files.size, 2);
+  const tenant = validatePreviewRegistration(fixture('tenant'));
+  const anotherTenant = validatePreviewRegistration(fixture('tenant'));
+  const [firstTenant, secondTenant, retryTenant] = await Promise.all([
+    saveRegistration(env, tenant), saveRegistration(env, anotherTenant), saveRegistration(env, tenant),
+  ]);
+  assert.equal(firstTenant.status, 'pending_review');
+  assert.equal(secondTenant.status, 'pending_review');
+  assert.notEqual(firstTenant.registrationNumber, secondTenant.registrationNumber);
+  assert.equal(retryTenant.registrationNumber, firstTenant.registrationNumber);
+  assert.equal(env.files.size, 3);
   const rows = env.sqlite.prepare('SELECT * FROM registrations ORDER BY seq').all();
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3);
   assert.ok(rows.every(row => !JSON.stringify(row).includes(first.nik) && row.nik_fingerprint.length === 64));
   const settings = env.sqlite.prepare('SELECT * FROM registration_settings').get();
   for (const column of ['participant_capacity', 'tenant_capacity', 'participant_fee_idr']) assert.equal(settings[column], null);
@@ -503,7 +510,7 @@ test('four live-mode synthetic registrations reach the expected payment states w
   for (const [index, kind] of ['peserta', 'peserta', 'tenant', 'tenant'].entries()) {
     const statusToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
     const payload = fixture(kind, {
-      nik: `990000000000000${index}`, token: kind, noticeVersion: 'test-v1', privacy: true, statusToken,
+      nik: `990000000000000${index === 3 ? 2 : index}`, token: kind, noticeVersion: 'test-v1', privacy: true, statusToken,
       otherDocument: sampleKtp,
       businessName: 'UMKM Uji', region: 'Bogor', productCategory: 'Makanan',
       productDescription: 'Produk uji',
