@@ -111,9 +111,9 @@ test('participants enforce unique identity while tenants allow separate submissi
   assert.equal(secondTenant.status, 'pending_review');
   assert.notEqual(firstTenant.registrationNumber, secondTenant.registrationNumber);
   assert.equal(retryTenant.registrationNumber, firstTenant.registrationNumber);
-  assert.equal(env.files.size, 2);
+  assert.equal(env.files.size, 3);
   const rows = env.sqlite.prepare('SELECT * FROM registrations ORDER BY seq').all();
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3);
   assert.ok(rows.every(row => !JSON.stringify(row).includes(first.nik) && row.nik_fingerprint.length === 64));
   const settings = env.sqlite.prepare('SELECT * FROM registration_settings').get();
   for (const column of ['participant_capacity', 'tenant_capacity', 'participant_fee_idr']) assert.equal(settings[column], null);
