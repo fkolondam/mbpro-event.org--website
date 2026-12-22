@@ -81,9 +81,21 @@ export async function saveRegistration(env, record, ctx, voucherClaim) {
   if((batchNumber||voucherClaim) && (record.kind!=='tenant' || !voucherClaim || batchNumber!==voucherClaim.number || !validNumber.test(batchNumber) || (voucherClaim.kind && voucherClaim.kind!==record.kind)))return {voucherUnavailable:true};
   const legacyId = `FSP-${record.kind === 'peserta' ? 'P' : 'T'}-${record.idempotencyKey.replaceAll('-', '').toUpperCase()}`;
   // This built-in key is used solely with strictly synthetic preview identifiers.
-  const hash = await fingerprint(record.nik || 'no-nik:' + record.idempotencyKey, env.REGISTRATION_NIK_KEY ?? 'fespang-preview-only-synthetic-nik');
+  const secret = env.REGISTRATION_NIK_KEY ?? 'fespang-preview-only-synthetic-nik';
+  let hash = await fingerprint(record.nik || 'no-nik:' + record.idempotencyKey, secret);
   const payload = JSON.stringify(record.details);
   const db = env.REGISTRATION_DB;
+  if (record.kind === 'tenant' && record.nik) {
+    // Preserve retries of submissions reserved before tenant identity became per application.
+    const legacy = await db.prepare(`
+      SELECT 1 FROM registration_number_reservations
+      WHERE request_key = ? AND kind = 'tenant' AND nik_fingerprint = ?
+      UNION ALL
+      SELECT 1 FROM registrations WHERE id = ? AND event = ? AND kind = 'tenant' AND nik_fingerprint = ?
+      LIMIT 1
+    `).bind(record.idempotencyKey, hash, legacyId, event, hash).first();
+    if (!legacy) hash = await fingerprint(`tenant:${record.idempotencyKey}:${record.nik}`, secret);
+  }
   const byIdentity = () => db.prepare(`
     SELECT id, status, payload_json, document_key FROM registrations WHERE event = ? AND kind = ? AND nik_fingerprint = ?
   `).bind(event, record.kind, hash).first();
