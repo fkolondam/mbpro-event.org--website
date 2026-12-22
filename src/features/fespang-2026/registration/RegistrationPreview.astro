@@ -75,7 +75,6 @@ const { kind } = Astro.props;
       <h3>Bukti pendaftaran</h3>
       <p>Nomor pendaftaran <strong data-number></strong></p>
       <p data-receipt-status>Status menunggu peninjauan.</p>
-      {kind === 'tenant' && <a href="?tenda=baru">Daftarkan tenda tambahan</a>}
       <div data-ticket-preview hidden>
         <canvas width="180" height="180" role="img" aria-label="QR referensi nomor pendaftaran"></canvas>
         <p>QR referensi pendaftaran. Tiket masuk diterbitkan melalui alur konfirmasi acara.</p>
