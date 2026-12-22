@@ -332,13 +332,9 @@ export default {
     }
     try {
       const existing = sessionToken && await findRegistrationSession(env, request, record.kind);
-      const additionalTenant = record.kind === 'tenant' && payload.additionalTenant === true;
-      const ownerHash = sessionToken ? await paymentStatusTokenHash(sessionToken) : null;
-      if (existing && (!additionalTenant || existing.token_hash === ownerHash)) {
-        return json(publicRegistrationSession(existing), 200);
-      }
-      if (ownerHash) record.details.sessionOwnerHash = ownerHash;
-      const voucherClaim = sessionToken && record.kind==='tenant' && !additionalTenant
+      if (existing) return json(publicRegistrationSession(existing), 200);
+      if (sessionToken) record.details.sessionOwnerHash = await paymentStatusTokenHash(sessionToken);
+      const voucherClaim = sessionToken && record.kind==='tenant'
         ? await readBatchVoucherCookie(request, env.REGISTRATION_DB, record.kind) : undefined;
       if (voucherClaim === null) return json({ error: 'voucher-claim-unavailable' }, 409);
       if (voucherClaim) record.details.batchVoucherNumber = voucherClaim.number;
