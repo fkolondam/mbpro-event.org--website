@@ -92,7 +92,7 @@ test('number reservations are atomic, independent by lane, and survive failed wr
   ]);
 });
 
-test('database enforces one participant and one tenant per identity, including races and retries', async () => {
+test('participants enforce unique identity while tenants allow separate submissions and safe retries', async () => {
   const env = environment();
   const first = validatePreviewRegistration(fixture());
   const competing = validatePreviewRegistration(fixture());
@@ -102,8 +102,15 @@ test('database enforces one participant and one tenant per identity, including r
   const saved = results.find(r => !r.duplicate);
   assert.equal((await saveRegistration(env, winner)).registrationNumber, saved.registrationNumber);
   assert.deepEqual(saved.payment, { status: 'not_available', amountIdr: null });
-  assert.equal((await saveRegistration(env, validatePreviewRegistration(fixture('tenant')))).status, 'pending_review');
-  assert.equal((await saveRegistration(env, validatePreviewRegistration(fixture('tenant')))).duplicate, true);
+  const tenant = validatePreviewRegistration(fixture('tenant'));
+  const anotherTenant = validatePreviewRegistration(fixture('tenant'));
+  const [firstTenant, secondTenant, retryTenant] = await Promise.all([
+    saveRegistration(env, tenant), saveRegistration(env, anotherTenant), saveRegistration(env, tenant),
+  ]);
+  assert.equal(firstTenant.status, 'pending_review');
+  assert.equal(secondTenant.status, 'pending_review');
+  assert.notEqual(firstTenant.registrationNumber, secondTenant.registrationNumber);
+  assert.equal(retryTenant.registrationNumber, firstTenant.registrationNumber);
   assert.equal(env.files.size, 2);
   const rows = env.sqlite.prepare('SELECT * FROM registrations ORDER BY seq').all();
   assert.equal(rows.length, 2);
