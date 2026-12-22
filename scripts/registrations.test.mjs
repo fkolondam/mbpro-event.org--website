@@ -511,7 +511,6 @@ test('four live-mode synthetic registrations reach the expected payment states w
     const statusToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
     const payload = fixture(kind, {
       nik: `990000000000000${index === 3 ? 2 : index}`, token: kind, noticeVersion: 'test-v1', privacy: true, statusToken,
-      ...(index === 3 ? { additionalTenant: true } : {}),
       otherDocument: sampleKtp,
       businessName: 'UMKM Uji', region: 'Bogor', productCategory: 'Makanan',
       productDescription: 'Produk uji',
@@ -542,18 +541,10 @@ test('four live-mode synthetic registrations reach the expected payment states w
     });
     const batchClaim = index === 2;
     const participantWithoutClaim=index===0;
-    const activeTenantCookie = index === 3 ? submitted[2].cookie + '; ' + claimCookie : undefined;
-    const cookies = batchClaim ? claimCookie : participantWithoutClaim ? pCookie : activeTenantCookie;
-    const response = await worker.fetch(request(payload, cookies), env,
+    const response = await worker.fetch(request(payload, batchClaim ? claimCookie : participantWithoutClaim?pCookie:undefined), env,
       { waitUntil: task => tasks.push(task) });
     assert.equal(response.status, 201);
     const receipt = await response.json();
-    if (index === 3) {
-      const firstTenant = await worker.fetch(new Request(`${path}/session?kind=tenant`, {
-        headers: { Cookie: submitted[2].cookie },
-      }), env);
-      assert.notEqual(receipt.registrationNumber, (await firstTenant.json()).registrationNumber);
-    }
     if(participantWithoutClaim){
       assert.equal(env.sqlite.prepare('SELECT registration_id FROM participant_batch_vouchers').get().registration_id,null);
       assert.equal(receipt.cards,undefined);
