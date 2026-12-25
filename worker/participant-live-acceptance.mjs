@@ -19,7 +19,7 @@ async function request(url, token, method='GET', body){
 export async function runParticipantLiveAcceptance(env){
  if(env.REGISTRATION_LIVE!=='true')return;
  const db=env.REGISTRATION_DB;
- if(!await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").bind(table).first())return;
+ if(!await db.prepare("SELECT 1 FROM pragma_table_info(?) LIMIT 1").bind(table).first())return;
  const job=await db.prepare("SELECT * FROM participant_live_acceptance WHERE phase IN ('create','created','proof_uploaded','approved','inspected','cancelled','proof','approve','inspect','cancel','cleanup') AND lease_until<unixepoch() AND not_before<=unixepoch() LIMIT 1").first();
  if(!job||!/^([a-f0-9]{8}-){1}[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(job.id)||!/^[-a-z0-9.]+@mbpro-event\.org$/i.test(job.email))return;
  if(!await db.prepare("UPDATE participant_live_acceptance SET lease_until=unixepoch()+120 WHERE id=? AND phase=? AND lease_until<unixepoch() RETURNING id").bind(job.id,job.phase).first())return;

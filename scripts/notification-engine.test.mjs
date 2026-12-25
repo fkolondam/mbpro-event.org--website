@@ -155,3 +155,67 @@ test('historical complete registration sends N04 directly without fake N03',asyn
  await runAutomaticEmailSend(env);
  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM registration_email_receipts').get().n,1);
 });
+
+test('late historical correction cancels only unsent, unclaimed N03 on the next tick',async()=>{
+ const {sqlite,env}=setup();
+ env.NOTIFICATION_BACKFILL='all';
+ for(const id of ['FSP-T-00001','FSP-T-00002','FSP-T-00003']){
+  add(sqlite,id,new Date().toISOString(),'tenant','{}',false);
+  pay(sqlite,id);
+ }
+ await discoverNotifications(env);
+ assert.equal(rows(sqlite).length,6);
+ sqlite.exec(`
+  UPDATE registration_notification_outbox SET state='draft_ready' WHERE notification_type='N03';
+  INSERT INTO registration_email_receipts(job_id,sent_at,provider_message_id)
+   SELECT job_id,CURRENT_TIMESTAMP,'already-sent' FROM registration_notification_outbox
+   WHERE registration_id='FSP-T-00002' AND notification_type='N03';
+  INSERT INTO registration_auto_send_jobs(job_id,state)
+   SELECT job_id,'attempting' FROM registration_notification_outbox
+   WHERE registration_id='FSP-T-00003' AND notification_type='N03';
+  UPDATE registration_payments SET paid_at=datetime('now','-4 hours');
+  UPDATE registration_cards SET issued_at=datetime('now','-4 hours');
+ `);
+ await discoverNotifications(env);
+ const snapshot=rows(sqlite);
+ assert.deepEqual(snapshot.filter(x=>x.notification_type==='N03').map(x=>x.state),
+  ['cancelled','draft_ready','draft_ready']);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM registration_notification_direct_n04').get().n,3);
+ const before=sqlite.prepare('SELECT total_changes() n').get().n;
+ await discoverNotifications(env);
+ assert.equal(sqlite.prepare('SELECT total_changes() n').get().n,before);
+ assert.deepEqual(rows(sqlite),snapshot);
+});
+
+test('backfill and pending Drive scans use partial indexes without forcing a migration dependency',async()=>{
+ const {sqlite,env}=setup();
+ env.NOTIFICATION_BACKFILL='all';
+ const plans=[];
+ env.REGISTRATION_DB={prepare(sql){
+  return {run(){return this.bind().run()},bind(...args){return {async run(){
+   plans.push(sqlite.prepare('EXPLAIN QUERY PLAN '+sql).all(...args).map(x=>x.detail).join('\n'));
+  }}}};
+ }};
+ await discoverNotifications(env);
+ assert.match(plans[0],/notification_paid_cutoff_idx/);
+ assert.match(plans[1],/notification_open_n03_idx/);
+ const drive=readFileSync(new URL('../worker/drive.mjs',import.meta.url),'utf8');
+ const sql=drive.split('const { results: jobs } = await db.prepare(`')[1].split('`')[0];
+ const plan=sqlite.prepare('EXPLAIN QUERY PLAN '+sql).all(null,null,1,1,1);
+ assert.ok(plan.some(x=>x.detail.includes('drive_unexported_idx')),JSON.stringify(plan));
+ sqlite.exec('DROP INDEX notification_paid_cutoff_idx; DROP INDEX notification_open_n03_idx; DROP INDEX drive_unexported_idx');
+ env.REGISTRATION_DB=d1(sqlite);
+ await discoverNotifications(env);
+});
+
+test('optional acceptance table can appear between ticks without caching a negative lookup',async()=>{
+ const {runParticipantLiveAcceptance}=await import('../worker/participant-live-acceptance.mjs');
+ const {sqlite,env}=setup();
+ await runParticipantLiveAcceptance(env);
+ sqlite.exec("CREATE TABLE participant_live_acceptance(id TEXT,phase TEXT,lease_until INTEGER,not_before INTEGER)");
+ const seen=[];
+ const db=env.REGISTRATION_DB;
+ env.REGISTRATION_DB={prepare(sql){seen.push(sql);return db.prepare(sql)}};
+ await runParticipantLiveAcceptance(env);
+ assert.ok(seen.some(sql=>sql.includes('FROM participant_live_acceptance')));
+});
