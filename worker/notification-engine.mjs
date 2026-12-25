@@ -21,33 +21,41 @@ export async function discoverNotifications(env) {
   const auto=env.NOTIFICATION_MODE==='lark-auto';
   if(env.NOTIFICATION_BACKFILL==='all'){
     await db.prepare(`INSERT OR IGNORE INTO registration_notification_direct_n04(registration_id)
-      SELECT r.id FROM registrations r JOIN registration_payments p ON p.registration_id=r.id JOIN registration_cards c ON c.registration_id=r.id
-      WHERE r.event='fespang-2026' AND p.status='paid' AND unixepoch(p.paid_at)<? AND unixepoch(c.issued_at)<? AND c.card_code IS NOT NULL AND c.voucher_code IS NOT NULL`)
+      SELECT r.id FROM registration_payments p CROSS JOIN registrations r ON r.id=p.registration_id CROSS JOIN registration_cards c ON c.registration_id=r.id
+      WHERE r.event='fespang-2026' AND p.status='paid' AND unixepoch(p.paid_at)<? AND NOT EXISTS(
+        SELECT 1 FROM registration_notification_direct_n04 b WHERE b.registration_id=p.registration_id
+      ) AND unixepoch(c.issued_at)<? AND c.card_code IS NOT NULL AND c.voucher_code IS NOT NULL`)
       .bind(activationCutoff(env),activationCutoff(env)).run();
     await db.prepare(`UPDATE registration_notification_outbox SET state='cancelled',reason='historical-direct-n04'
-      WHERE notification_type='N03' AND state IN ('pending','draft_ready') AND registration_id IN (SELECT registration_id FROM registration_notification_direct_n04)
+      WHERE notification_type='N03' AND state IN ('pending','draft_ready') AND EXISTS (
+        SELECT 1 FROM registration_notification_direct_n04 b
+        WHERE b.registration_id=registration_notification_outbox.registration_id
+      )
       AND NOT EXISTS(SELECT 1 FROM registration_email_receipts e WHERE e.job_id=registration_notification_outbox.job_id)
       AND NOT EXISTS(SELECT 1 FROM registration_auto_send_jobs a WHERE a.job_id=registration_notification_outbox.job_id)`).run();
   }
   for(const type of ['N01','N02','N03','N04']){
-    const unpaid=type==='N01'||type==='N02';
     // Manual imports need not have a session. Paid notifications still apply.
-    const predicate=type==='N01'?"s.registration_id IS NOT NULL AND (p.registration_id IS NULL OR p.status='pending_payment_verification')":type==='N02'&&auto?"s.registration_id IS NOT NULL AND p.registration_id IS NULL AND EXISTS(SELECT 1 FROM registration_notification_outbox n JOIN registration_email_receipts e ON e.job_id=n.job_id WHERE n.registration_seq=r.seq AND n.notification_type='N01' AND unixepoch(e.sent_at)+3600<=unixepoch())":type==='N02'?"s.registration_id IS NOT NULL AND p.registration_id IS NULL AND EXISTS(SELECT 1 FROM registration_notification_outbox n WHERE n.registration_seq=r.seq AND n.notification_type='N01' AND n.state='draft_ready' AND unixepoch(n.draft_created_at)+3600<=unixepoch())":"p.status='paid'"+(type==='N04'?" AND c.card_code IS NOT NULL AND c.voucher_code IS NOT NULL":"");
+    const predicate=type==='N01'?"s.registration_id IS NOT NULL AND (p.registration_id IS NULL OR p.status='pending_payment_verification')":type==='N02'&&auto?"s.registration_id IS NOT NULL AND EXISTS(SELECT 1 FROM registration_notification_outbox n JOIN registration_email_receipts e ON e.job_id=n.job_id WHERE n.registration_seq=r.seq AND n.notification_type='N01' AND unixepoch(e.sent_at)+3600<=unixepoch())":type==='N02'?"s.registration_id IS NOT NULL AND EXISTS(SELECT 1 FROM registration_notification_outbox n WHERE n.registration_seq=r.seq AND n.notification_type='N01' AND n.state='draft_ready' AND unixepoch(n.draft_created_at)+3600<=unixepoch())":"p.status='paid'"+(type==='N04'?" AND c.card_code IS NOT NULL AND c.voucher_code IS NOT NULL":"");
+    // Exclude existing jobs before delivery-history lookups. N02 can rule out
+    // any payment by primary key before probing the N01 receipt.
     await db.prepare(`
       INSERT OR IGNORE INTO registration_notification_outbox(job_id,registration_id,registration_seq,notification_type,due_at)
       SELECT lower(hex(randomblob(16))),r.id,r.seq,?,unixepoch()
       FROM registrations r LEFT JOIN registration_sessions s ON s.registration_id=r.id
-      LEFT JOIN registration_payments p ON p.registration_id=r.id
-      LEFT JOIN registration_cards c ON c.registration_id=r.id
+      ${type==='N02'?'':'LEFT JOIN registration_payments p ON p.registration_id=r.id'}
+      ${type==='N04'?'LEFT JOIN registration_cards c ON c.registration_id=r.id':''}
       WHERE r.event='fespang-2026' AND unixepoch(r.created_at)>=? AND r.status NOT IN ('rejected','cancelled')
+      AND NOT EXISTS (
+        SELECT 1 FROM registration_notification_outbox o WHERE o.registration_seq=r.seq AND o.notification_type=?
+      )
+      ${type==='N02'?'AND NOT EXISTS(SELECT 1 FROM registration_payments paid WHERE paid.registration_id=r.id)':''}
       AND COALESCE(json_extract(s.transfer_json,'$.simulation'),0)=0
       AND NOT EXISTS(SELECT 1 FROM registration_payment_notification_hold h WHERE h.registration_id=r.id)
       AND r.email IS NOT NULL AND trim(r.email)<>''
       AND (${predicate}) AND (? <> 'N03' OR NOT EXISTS(SELECT 1 FROM registration_notification_direct_n04 b WHERE b.registration_id=r.id))
       AND NOT EXISTS(SELECT 1 FROM registration_email_delivery d JOIN registration_notification_outbox prior ON prior.job_id=d.job_id WHERE prior.registration_seq=r.seq AND lower(d.recipient)=lower(r.email) AND d.state='bounce')
-      AND NOT EXISTS (
-        SELECT 1 FROM registration_notification_outbox o WHERE o.registration_seq=r.seq AND o.notification_type=?
-      ) ORDER BY r.seq LIMIT 100
+      ORDER BY r.seq LIMIT 100
     `).bind(type,cutoff,type,type).run();
   }
 }
